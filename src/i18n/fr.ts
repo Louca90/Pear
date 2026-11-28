@@ -454,6 +454,8 @@ export const fr = {
     envoyerN: 'Envoyer ({n})',
   },
   notifications: {
+    canalEnvoi: 'Envoi des messages',
+    envoiEnCours: 'Envoi à {nom}…',
     canal: 'Messages',
     repondre: 'Répondre',
     marquerLu: 'Marquer comme lu',
@@ -485,6 +487,9 @@ export const fr = {
     fichierNom: 'Fichier : {nom}',
   },
   diag: {
+    priorite: 'Rapidité des messages',
+    prioriteOk: 'Immédiate : Android ne ralentit pas Pear',
+    prioriteRalentie: '{n} des {total} derniers messages ralentis par Android : mettez la batterie sur « Sans restriction »',
     titre: 'Diagnostic',
     ouvrir: 'Diagnostic des notifications',
     notifications: 'Notifications',
@@ -968,6 +973,15 @@ export const fr = {
     tuilePosition: 'Position',
     tuileSauvegarde: 'Sauvegarde',
     dejaSorties: 'Les nouveautés déjà sorties',
+  },
+  veille: {
+    fondTitre: 'Pear peut s\'endormir',
+    fondTexte: 'Android met Pear en veille quand l\'app est fermée : les messages arrivent en retard, ou seulement à l\'ouverture. Autorise-le à fonctionner en arrière-plan (batterie « Sans restriction »).',
+    fondSamsung: 'Sur Samsung, vérifie aussi Batterie → Limites d\'utilisation en arrière-plan : Pear ne doit pas être dans les applications en veille, ajoute-le aux « Applications jamais en veille ».',
+    fondNotifTitre: 'Notifications coupées',
+    fondNotifTexte: 'Sans notifications, tu ne sais pas quand un message arrive, et Android traite Pear comme une app silencieuse.',
+    fondAutoriser: 'Autoriser',
+    fondReglages: 'Réglages Samsung',
   },
   carte: {
     titre: 'Carte',

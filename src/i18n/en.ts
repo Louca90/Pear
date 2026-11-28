@@ -455,6 +455,8 @@ export const en: Dictionary = {
     envoyerN: 'Send ({n})',
   },
   notifications: {
+    canalEnvoi: 'Sending messages',
+    envoiEnCours: 'Sending to {nom}…',
     canal: 'Messages',
     repondre: 'Reply',
     marquerLu: 'Mark as read',
@@ -486,6 +488,9 @@ export const en: Dictionary = {
     fichierNom: 'File: {nom}',
   },
   diag: {
+    priorite: 'Message speed',
+    prioriteOk: 'Immediate: Android does not slow Pear down',
+    prioriteRalentie: '{n} of the last {total} messages slowed down by Android: set battery to “Unrestricted”',
     titre: 'Diagnostics',
     ouvrir: 'Notification diagnostics',
     notifications: 'Notifications',
@@ -969,6 +974,15 @@ export const en: Dictionary = {
     tuilePosition: 'Location',
     tuileSauvegarde: 'Backup',
     dejaSorties: 'Features already released',
+  },
+  veille: {
+    fondTitre: 'Pear may fall asleep',
+    fondTexte: 'Android puts Pear to sleep when the app is closed: messages arrive late, or only when you open it. Allow it to run in the background (battery “Unrestricted”).',
+    fondSamsung: 'On Samsung, also check Battery → Background usage limits: Pear must not be in sleeping apps; add it to “Never sleeping apps”.',
+    fondNotifTitre: 'Notifications are off',
+    fondNotifTexte: 'Without notifications you don\'t know when a message arrives, and Android treats Pear as a silent app.',
+    fondAutoriser: 'Allow',
+    fondReglages: 'Samsung settings',
   },
   carte: {
     titre: 'Map',

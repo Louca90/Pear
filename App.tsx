@@ -308,7 +308,8 @@ function App() {
   useEffect(() => {
     if (!identity) return;
     if (active) chat.sync(identity, contacts);
-    else chat.stopAll();
+    // Un envoi en cours se termine avant que tout se ferme (voir goBackground).
+    else chat.goBackground().catch((e) => log.warn('envoi en arrière-plan', e));
   }, [identity, contacts, active]);
 
   const openKey = ({ publicKey, name }: PairingLink) => {
