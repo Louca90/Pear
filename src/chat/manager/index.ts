@@ -15,6 +15,7 @@ import { canRetry, pendingState, recentRetries, retryAvailableAt } from '../pend
 import { deleteRelay } from '../../network/relay';
 import { unpublishToken } from '../../network/tokens';
 import { log } from '../../log';
+import { backgroundSleep } from '../../../modules/pear-native';
 import { parisNow } from '../../time';
 
 import { publishMyToken, retryAll, watch } from './connections';
@@ -31,7 +32,7 @@ import { resumeRelayTexts } from './messageIO';
 import { reconcile } from './strategy';
 import { downloadRelayFile, relayPending } from './relay';
 import { acceptPairing, blockPairing, declinePairing, requestPairing, startPairing, syncPairRequests } from './pairing';
-import { deliverNow, sendStatusNow, settlePushAcks, wakeIfNeeded } from './wake';
+import { deliverNow, repushUnconfirmed, sendStatusNow, settlePushAcks, wakeIfNeeded } from './wake';
 import { notifyMessage } from './notify';
 import { acceptCall, callKeepsAwake, declineCall, getCall, hangUp, receiveCallPush, startCall, subscribeCall, switchCamera, toggleCamera, toggleMute, toggleSpeaker, chooseOutput, toggleShare } from './calls';
 
@@ -52,7 +53,8 @@ const BACKGROUND_SEND_POLL_MS = 1000;
 // nous, contact sans token) ne doit pas réveiller le téléphone à chaque sortie de l'app.
 const BACKGROUND_RECENT_MS = 10 * 60 * 1000;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// Attente native : en arrière-plan, setTimeout ne tourne pas (voir backgroundSleep).
+const sleep = backgroundSleep;
 
 class ChatManager extends ChatCore {
   reconcileNow = () => reconcile(this);
@@ -117,11 +119,14 @@ class ChatManager extends ChatCore {
         reconcile(this);
         resumeRelayTexts(this);
         this.names.forEach((_, contact) => {
+          repushUnconfirmed(this, contact);
           wakeIfNeeded(this, contact);
           relayPending(this, contact);
         });
       }, WAKE_CHECK_MS);
     }
+    // Retour dans l'app : un texte resté sans accusé repart (voir repushUnconfirmed).
+    this.names.forEach((_, contact) => repushUnconfirmed(this, contact, true));
     this.markOpenConversationRead();
     this.names.forEach((_, contact) => shareProfile(this, contact));
     if (!this.pairingStarted) {
