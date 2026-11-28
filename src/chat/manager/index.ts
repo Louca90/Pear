@@ -30,7 +30,7 @@ import { AFTER_SEND_MS, PickedFile, WAKE_CHECK_MS } from './types';
 import { contactForTag, receivePush } from './incoming';
 import { resumeRelayTexts } from './messageIO';
 import { reconcile } from './strategy';
-import { downloadRelayFile, relayPending } from './relay';
+import { downloadRelayFile, relayPending, resumeRelayDownloads } from './relay';
 import { acceptPairing, blockPairing, declinePairing, requestPairing, startPairing, syncPairRequests } from './pairing';
 import { deliverNow, repushUnconfirmed, sendStatusNow, settlePushAcks, wakeIfNeeded } from './wake';
 import { notifyMessage } from './notify';
@@ -118,6 +118,7 @@ class ChatManager extends ChatCore {
         tickLocations(this);
         reconcile(this);
         resumeRelayTexts(this);
+        if (AppState.currentState === 'active') resumeRelayDownloads(this);
         this.names.forEach((_, contact) => {
           repushUnconfirmed(this, contact);
           wakeIfNeeded(this, contact);
