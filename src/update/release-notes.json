@@ -1,7 +1,7 @@
 {
-  "version": "1.9.1",
-  "versionCode": 14,
-  "summary": "- Répondre à un appel quand le téléphone est verrouillé ne fait plus planter Pear.\n- Changer de langue ne fait plus planter Pear : l'app redémarre proprement dans la nouvelle langue.\n- Le bouton du micro ne disparaît plus pendant un appel.\n- Après une mise à jour, les nouveautés s'ouvrent en grand, avec une petite démo pour chacune.\n- La mise à jour se télécharge avec une vraie barre de progression, et la notification « Pear est disponible » marche désormais app fermée.",
+  "version": "1.10.0",
+  "versionCode": 15,
+  "summary": "- Les messages partent et arrivent même téléphone verrouillé ou app fermée : plus de « Envoi… » pendant des minutes, ni de confirmations par paquets au déverrouillage.\n- Un message ou un vocal envoyé juste avant de quitter Pear part tout de suite.\n- Les vocaux reçus app fermée sont lisibles, et un vocal en réponse garde sa citation.\n- La carte hors ligne couvre toute la France, et le partage « tant que l'app est ouverte » reprend tout seul.\n- Le dernier emoji d'un message ne disparaît plus, et les captures d'écran peuvent être autorisées.",
   "pages": {
     "1.6.0": [
       {
