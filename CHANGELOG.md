@@ -1,5 +1,51 @@
 # Journal des versions
 
+## 1.10.0 (versionCode 15)
+
+### Résumé
+
+- Les messages partent et arrivent même téléphone verrouillé ou app fermée : plus de « Envoi… » pendant des minutes, ni de confirmations par paquets au déverrouillage.
+- Un message ou un vocal envoyé juste avant de quitter Pear part tout de suite.
+- Les vocaux reçus app fermée sont lisibles, et un vocal en réponse garde sa citation.
+- La carte hors ligne couvre toute la France, et le partage « tant que l'app est ouverte » reprend tout seul.
+- Le dernier emoji d'un message ne disparaît plus, et les captures d'écran peuvent être autorisées.
+
+### Détails
+
+#### Nouveautés
+
+- Carte : toute la France hors ligne (villes, villages, routes), et le détail rue par rue ajouté tout seul autour d'une position partagée loin de chez toi. Le téléchargement continue hors de l'écran Carte et reprend s'il est coupé.
+- Position « tant que l'app est ouverte » : le partage ne s'arrête plus en quittant Pear. Il se met en pause app fermée et reprend au retour ; ton contact voit « Pear fermé · position d'il y a … ».
+- Une réaction à un de tes messages fait une notification.
+- Confidentialité → « Autoriser les captures d'écran » (bloquées par défaut, toujours bloquées pendant une photo ou une vidéo à vue unique). Une capture bloquée propose de les autoriser.
+- Accueil : une carte « Pear peut s'endormir » quand les notifications sont coupées ou la batterie optimisée, avec le bouton pour régler ça.
+- Diagnostic : une ligne « Rapidité des messages ».
+- Stockage : la place réelle prise par Pear, cartes comprises.
+- Feuilles du bas : la poignée se tire vers le bas pour fermer.
+
+#### Corrections
+
+- Messages : les confirmations ne restent plus bloquées écran éteint, et la connexion directe n'est plus coupée toutes les 16 s.
+- Messages : Android ne ralentit plus les vrais messages de Pear (les accusés et modifications partent en priorité normale).
+- Messages : un texte sans confirmation est renvoyé tout seul, et son statut dit « Envoyé · pas encore reçu par son téléphone ».
+- Envoi : un message, une photo ou un vocal envoyé juste avant de quitter l'app finit de partir (relais compris).
+- Vocaux : un vocal reçu app fermée se télécharge tout seul et reste lisible ; un vocal en réponse garde la citation.
+- Emojis : le dernier emoji d'un message ne passe plus hors de la bulle (Android 15 et plus).
+- Notifications : ouvrir Pear efface les notifications générales ; celles d'une conversation s'effacent en l'ouvrant.
+- Appels : la pastille d'un appel réduit se déplace et se touche ; un seul choix par écouteur Bluetooth ; allumer la caméra ne change plus la sortie du son.
+- Conversation : répondre ou modifier rouvre toujours le clavier ; le glisser de lecture d'un vocal est fluide.
+- Ajout d'un contact : le lien Pear est reconnu au milieu d'un message copié.
+- Visionneuse : la croix et le nom ne réapparaissent plus en fermant.
+- Éditeur photo : toucher la photo n'ajoute plus de texte (outil Texte).
+- Feuille du QR : elle descend jusqu'en bas en se fermant.
+
+#### Technique
+
+- Corrections reprises de Nébula (1.1.2 à 1.1.13).
+- Attente native (Handler) pour les minuteurs qui doivent tourner écran éteint ; texte dessiné avec la mise en page mesurée sur Android 15+ (plugin with-prepared-text-layout) ; détection des captures (DETECT_SCREEN_CAPTURE) ; taille de l'app (StorageStatsManager). Nouvel APK nécessaire.
+- Fin d'envoi en arrière-plan sous un service de premier plan discret (canal « Envoi des messages »), au plus 45 s, 3 min pour un fichier.
+- Serveur d'annonce : accepte aussi `app: 'nebula'` (serveur partagé).
+
 ## 1.9.1 (versionCode 14)
 
 ### Résumé
