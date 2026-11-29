@@ -987,6 +987,11 @@ export const fr = {
     fondReglages: 'Réglages Samsung',
   },
   carte: {
+    telechargerAideFrance: 'Pear télécharge le détail rue par rue à {km} km autour de toi, puis toute la France (villes, villages, routes). Ensuite la carte marche hors ligne : rien ne sort de ton téléphone quand tu la regardes.',
+    franceTitre: 'Toute la France',
+    franceAide: 'Villes, villages et routes, hors ligne (quelques centaines de Mo, en Wi-Fi de préférence).',
+    detailAutour: 'Ajout du détail rue par rue autour de {nom}…',
+    notifTelechargement: 'Téléchargement de la carte',
     derniere: 'Dernière position {quand}',
     titre: 'Carte',
     voir: 'Voir sur la carte',

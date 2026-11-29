@@ -156,9 +156,10 @@ export async function showReactionNotification(contact: string, title: string, b
 }
 
 // L'app est ouverte : ses notifications n'ont plus lieu d'être (messages, réactions, demandes, mise à
-// jour, appel manqué…). Restent celles d'un travail en cours : fichier reçu, envoi qui se termine, appel.
+// jour, appel manqué…). Restent celles d'un travail en cours : fichier reçu, carte téléchargée,
+// envoi qui se termine, appel.
 export async function clearShownNotifications() {
-  const keep = new Set([FILE_NOTIFICATION_ID, SEND_NOTIFICATION_ID]);
+  const keep = new Set([FILE_NOTIFICATION_ID, MAP_NOTIFICATION_ID, SEND_NOTIFICATION_ID]);
   const shown = await notifee.getDisplayedNotifications();
   const ids = shown.map((item) => item.id).filter((id): id is string => !!id && !keep.has(id) && !id.startsWith('call:'));
   if (ids.length > 0) await notifee.cancelDisplayedNotifications(ids);
@@ -229,9 +230,40 @@ export function clearFileProgress(id: string) {
       await notifee.cancelNotification(FILE_NOTIFICATION_ID);
       return;
     }
-    if (!sendService) await notifee.stopForegroundService();
+    if (!mapService && !sendService) await notifee.stopForegroundService();
     await notifee.cancelNotification(FILE_NOTIFICATION_ID);
   });
+}
+
+// Téléchargement de la carte. Une notification de service de premier plan, sans quoi Android coupe le
+// téléchargement quand on quitte l'app.
+const MAP_NOTIFICATION_ID = 'map-download';
+let mapService = false;
+
+export async function showMapDownload(progress: number) {
+  await ensureChannel();
+  mapService = true;
+  await notifee.displayNotification({
+    id: MAP_NOTIFICATION_ID,
+    title: t('carte.notifTelechargement'),
+    android: {
+      channelId: NOTIFICATION_CHANNEL_ID,
+      smallIcon: NOTIFICATION_SMALL_ICON,
+      onlyAlertOnce: true,
+      ongoing: true,
+      asForegroundService: activeFiles.size === 0 && !callService && !sendService,
+      foregroundServiceTypes: [AndroidForegroundServiceType.FOREGROUND_SERVICE_TYPE_DATA_SYNC],
+      progress: { max: 100, current: Math.round(progress * 100) },
+      pressAction: { id: 'default' },
+    },
+  });
+}
+
+export async function clearMapDownload() {
+  if (!mapService) return;
+  mapService = false;
+  if (activeFiles.size === 0 && !callService && !sendService) await notifee.stopForegroundService();
+  await notifee.cancelNotification(MAP_NOTIFICATION_ID);
 }
 
 // Connexion coupée en plein transfert : « Réception en pause, ouvre Pear ».
@@ -328,7 +360,7 @@ export async function showOngoingCall(contact: string, name: string, video: bool
 export async function clearCallNotification(contact: string) {
   if (callService) {
     callService = false;
-    if (activeFiles.size === 0 && !sendService) await notifee.stopForegroundService();
+    if (activeFiles.size === 0 && !mapService && !sendService) await notifee.stopForegroundService();
   }
   await notifee.cancelNotification(callId(contact));
 }
@@ -364,7 +396,7 @@ export async function startSendingService(name: string): Promise<boolean> {
   if (sendService) return true;
   sendService = true;
   // Un autre service tient déjà l'app éveillée : rien à afficher de plus.
-  if (activeFiles.size > 0 || callService) return true;
+  if (activeFiles.size > 0 || mapService || callService) return true;
   try {
     await notifee.createChannel({ id: SEND_CHANNEL_ID, name: t('notifications.canalEnvoi'), importance: AndroidImportance.LOW, vibration: false });
     await notifee.displayNotification({
@@ -394,7 +426,7 @@ export async function stopSendingService() {
   if (!sendService) return;
   sendService = false;
   try {
-    if (activeFiles.size === 0 && !callService) await notifee.stopForegroundService();
+    if (activeFiles.size === 0 && !mapService && !callService) await notifee.stopForegroundService();
     await notifee.cancelNotification(SEND_NOTIFICATION_ID);
   } catch (e) {
     log.warn('service d\'envoi', e);

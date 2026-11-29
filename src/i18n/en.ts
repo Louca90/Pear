@@ -988,6 +988,11 @@ export const en: Dictionary = {
     fondReglages: 'Samsung settings',
   },
   carte: {
+    telechargerAideFrance: 'Pear downloads street-level detail {km} km around you, then all of France (cities, villages, roads). After that the map works offline: nothing leaves your phone while you look at it.',
+    franceTitre: 'All of France',
+    franceAide: 'Cities, villages and roads, offline (a few hundred MB, Wi-Fi recommended).',
+    detailAutour: 'Adding street-level detail around {nom}…',
+    notifTelechargement: 'Downloading the map',
     derniere: 'Last position {quand}',
     titre: 'Map',
     voir: 'See on the map',

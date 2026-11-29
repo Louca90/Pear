@@ -15,6 +15,7 @@ import { cleanupCache } from './src/chat/cleanup';
 import { migrateStoredFiles } from './src/chat/media';
 import { handleNotificationEvent } from './src/chat/notificationActions';
 import { clearShownNotifications } from './src/chat/notifications';
+import { resumeMapDownloads } from './src/map/offlineMap';
 import { refreshRemoteConfig } from './src/remoteConfig';
 import { deleteMessages, getContactProfile, getSetting, isBlocked, openDatabase, setContactVerified } from './src/chat/database';
 import { clearNotificationTarget, REQUESTS_TARGET, setNotificationTarget, useNotificationTarget } from './src/chat/notificationTarget';
@@ -312,6 +313,8 @@ function App() {
       chat.sync(identity, contacts);
       // Ouvrir l'app efface ses notifications (sauf un envoi, un fichier ou un appel en cours).
       clearShownNotifications().catch((e) => log.warn('notifications', e));
+      // Un téléchargement de carte coupé (app fermée) reprend tout seul.
+      resumeMapDownloads();
     }
     // Un envoi en cours se termine avant que tout se ferme (voir goBackground).
     else chat.goBackground().catch((e) => log.warn('envoi en arrière-plan', e));
