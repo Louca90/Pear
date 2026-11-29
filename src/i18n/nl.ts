@@ -574,6 +574,8 @@ export const nl: Dictionary = {
     mediaSupprime: 'Media verwijderd',
   },
   reactions: {
+    notifAime: '{nom} vindt je bericht leuk',
+    notifReaction: '{nom} reageerde met {emoji} op je bericht',
     titre: 'Reacties',
     retirer: 'Tik om te verwijderen',
   },

@@ -137,6 +137,34 @@ export async function showStatusNotification(contact: string, name: string, stat
   });
 }
 
+// Un « j'aime » ou une autre réaction à un de mes messages. Une seule notification par conversation,
+// que la suivante remplace ; un appui ouvre la conversation.
+export async function showReactionNotification(contact: string, title: string, body: string) {
+  await ensureChannel();
+  await notifee.displayNotification({
+    id: `like:${contact}`,
+    title,
+    body,
+    data: { contact },
+    android: {
+      channelId: NOTIFICATION_CHANNEL_ID,
+      visibility: AndroidVisibility.PRIVATE,
+      smallIcon: NOTIFICATION_SMALL_ICON,
+      pressAction: { id: 'default' },
+    },
+  });
+}
+
+// L'app est ouverte : ses notifications n'ont plus lieu d'être (messages, réactions, demandes, mise à
+// jour, appel manqué…). Restent celles d'un travail en cours : fichier reçu, envoi qui se termine, appel.
+export async function clearShownNotifications() {
+  const keep = new Set([FILE_NOTIFICATION_ID, SEND_NOTIFICATION_ID]);
+  const shown = await notifee.getDisplayedNotifications();
+  const ids = shown.map((item) => item.id).filter((id): id is string => !!id && !keep.has(id) && !id.startsWith('call:'));
+  if (ids.length > 0) await notifee.cancelDisplayedNotifications(ids);
+  await pruneCovers();
+}
+
 export function clearMessageNotification(contact: string) {
   deleteCover(contact);
   notifee.cancelNotification(contact).catch((e) => log.warn('notification', e));

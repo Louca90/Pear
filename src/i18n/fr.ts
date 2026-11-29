@@ -733,6 +733,8 @@ export const fr = {
     mediaSupprime: 'Média supprimé',
   },
   reactions: {
+    notifAime: '{nom} a aimé votre message',
+    notifReaction: '{nom} a réagi {emoji} à votre message',
     titre: 'Réactions',
     retirer: 'Appuyez pour retirer',
   },

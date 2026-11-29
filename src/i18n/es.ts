@@ -574,6 +574,8 @@ export const es: Dictionary = {
     mediaSupprime: 'Archivo eliminado',
   },
   reactions: {
+    notifAime: 'A {nom} le ha gustado tu mensaje',
+    notifReaction: '{nom} ha reaccionado {emoji} a tu mensaje',
     titre: 'Reacciones',
     retirer: 'Toca para quitar',
   },

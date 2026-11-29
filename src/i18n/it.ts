@@ -574,6 +574,8 @@ export const it: Dictionary = {
     mediaSupprime: 'Media eliminato',
   },
   reactions: {
+    notifAime: 'A {nom} è piaciuto il tuo messaggio',
+    notifReaction: '{nom} ha reagito {emoji} al tuo messaggio',
     titre: 'Reazioni',
     retirer: 'Tocca per rimuovere',
   },

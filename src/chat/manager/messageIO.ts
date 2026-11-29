@@ -1,6 +1,8 @@
 import { AppState } from 'react-native';
 
 import {
+  describeMessage,
+  getMutedKinds,
   setMessagePinned,
   activateContact,
   addMessage,
@@ -33,7 +35,8 @@ import { CHUNK_BYTES, isValidFileId } from '../files';
 import { encodeMeta, sanitizeMeta } from '../meta';
 
 import { ChatCore } from './core';
-import { showStatusNotification } from '../notifications';
+import { showReactionNotification, showStatusNotification } from '../notifications';
+import { t } from '../../i18n';
 import { notifyMessage } from './notify';
 import { addSystemMessage, applyEphemeral, flush } from './outbox';
 import { expiryFor, validEphemeralSetting, validTtl } from '../ephemeral';
@@ -124,6 +127,16 @@ function receiveEvent(core: ChatCore, contact: string, data: Payload) {
     editMessage(data.id, contact, 0, data.text.slice(0, MAX_TEXT_LENGTH));
   } else if (data.action === 'react' && (data.emoji === null || (typeof data.emoji === 'string' && data.emoji.length <= MAX_REACTION_LENGTH))) {
     setReaction(data.id, contact, 'their_reaction', data.emoji);
+    // Une réaction à un de mes messages fait une notification, sauf si ce type de message est coupé.
+    const liked = data.emoji ? getMessage(data.id, contact) : null;
+    if (liked?.mine === 1 && AppState.currentState !== 'active' && !getMutedKinds(contact).includes(liked.kind)) {
+      const name = core.names.get(contact) ?? 'Pear';
+      showReactionNotification(
+        contact,
+        data.emoji === '❤️' ? t('reactions.notifAime', { nom: name }) : t('reactions.notifReaction', { nom: name, emoji: data.emoji as string }),
+        liked.kind === 'text' ? liked.text.slice(0, 80) : describeMessage(liked),
+      ).catch((e) => log.warn('notification', e));
+    }
   } else if (data.action === 'delete' && getMessage(data.id, contact)?.mine === 0) {
     dropIncomingFile(core, contact, data.id);
     deleteMessage(data.id, contact, 0);
