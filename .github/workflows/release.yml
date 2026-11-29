@@ -1,0 +1,188 @@
+# Publier Pear sans le PC : compile l'APK, le signe, publie la release signée et prévient les téléphones.
+# Lancement : Actions → « Publier Pear » → Run workflow, avec la version d'app.json (bump et section du
+# CHANGELOG commités avant, comme pour scripts/release.mjs). Seul un compte qui a l'accès en écriture au
+# dépôt peut le lancer ; il ne se lance jamais tout seul (ni push, ni pull request).
+# Les dépendances (Gradle, node_modules) et le C++ déjà compilé (ccache) sont gardés en cache entre deux
+# publications : seule la première après un changement de dépendances est longue.
+#
+# Les clés ne sont jamais dans le dépôt : deux secrets GitHub (Settings → Secrets and variables → Actions)
+#   PEAR_SECRETS    archive tar.gz en base64 : pear-release.keystore, keystore-password.txt,
+#                   release-key.hex (clé Ed25519 des releases) et google-services.json
+#   ANNOUNCE_SECRET le même que sur Vercel (sans lui, la release part sans notification)
+# Les clés sont écrites dans un dossier temporaire le temps de la compilation, puis effacées ; la machine
+# de GitHub est détruite à la fin.
+name: Publier Pear
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version à publier (doit être celle de app.json, ex. 1.10.1)'
+        required: true
+      publier:
+        description: 'Publier la release et prévenir les téléphones (décocher : compiler seulement, pour tester ou remplir les caches)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publier-pear
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        run: |
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Version invalide : $VERSION"; exit 1; }
+          test "$(node -p "require('./app.json').expo.version")" = "$VERSION" || { echo "app.json n'est pas en $VERSION"; exit 1; }
+          echo "CODE=$(node -p "require('./app.json').expo.android.versionCode")" >> "$GITHUB_ENV"
+          grep -q "^## $VERSION" CHANGELOG.md || { echo "Pas de section « ## $VERSION » dans CHANGELOG.md"; exit 1; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      # 1. Gradle : dépendances, wrapper, transformations et cache de compilation.
+      - uses: gradle/actions/setup-gradle@v4
+      # 2. ccache : le C++ des bibliothèques natives (Reanimated, Expo, MapLibre…), le plus long à compiler.
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-android
+          max-size: 2G
+      # 3. node_modules, tant que package-lock.json et les correctifs (patches/) ne changent pas.
+      - id: modules
+        uses: actions/cache/restore@v4
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-${{ hashFiles('package-lock.json', 'patches/**') }}
+      - name: Clés
+        env:
+          PEAR_SECRETS: ${{ secrets.PEAR_SECRETS }}
+        run: |
+          test -n "$PEAR_SECRETS" || { echo "Secret PEAR_SECRETS absent"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s' "$PEAR_SECRETS" | tr -d ' \n\r' | base64 -d | tar -xz -C "$RUNNER_TEMP/keys"
+          for f in pear-release.keystore keystore-password.txt release-key.hex google-services.json; do
+            test -s "$RUNNER_TEMP/keys/$f" || { echo "$f manque dans PEAR_SECRETS"; exit 1; }
+          done
+          cp "$RUNNER_TEMP/keys/google-services.json" google-services.json
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+      - if: steps.modules.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: node_modules
+          key: ${{ steps.modules.outputs.cache-primary-key }}
+      - run: npx tsc --noEmit
+      - run: npx jest --ci --silent
+      # Les notes embarquées (popup « Pear est à jour ! ») viennent du Résumé du CHANGELOG, comme avec
+      # `release.mjs build` ; elles sont commitées à la fin si elles ont changé.
+      - name: Notes embarquées
+        run: |
+          node --input-type=module -e "
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const { VERSION, CODE } = process.env;
+          const text = readFileSync('CHANGELOG.md', 'utf8').replace(/\r\n/g, '\n');
+          const start = text.indexOf('## ' + VERSION);
+          const next = text.indexOf('\n## ', start + 4);
+          const section = text.slice(start, next < 0 ? undefined : next);
+          const match = section.match(/### Résumé\n([\s\S]*?)(?=\n### |$)/);
+          if (!match) throw new Error('Pas de « ### Résumé » pour ' + VERSION);
+          const path = 'src/update/release-notes.json';
+          const notes = JSON.parse(readFileSync(path, 'utf8'));
+          const next2 = { ...notes, version: VERSION, versionCode: Number(CODE), summary: match[1].trim() };
+          writeFileSync(path, JSON.stringify(next2, null, 2) + '\n');
+          "
+      - run: npx expo prebuild --platform android --no-install
+        env:
+          CI: '1'
+      - name: Compilation (non signée)
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          CCACHE_NOHASHDIR: 'true'
+          CCACHE_COMPILERCHECK: content
+          CCACHE_SLOPPINESS: include_file_ctime,include_file_mtime,time_macros,file_macro
+        run: |
+          sed -i '/signingConfig signingConfigs.release/d' android/app/build.gradle
+          # Plus de mémoire pour Gradle, sur sa propre ligne (le fichier ne finit pas toujours par un retour
+          # à la ligne : collé à la dernière ligne, le réglage était ignoré).
+          sed -i '/^org.gradle.jvmargs=/d' android/gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8\n' >> android/gradle.properties
+          printf 'org.gradle.caching=true\n' >> android/gradle.properties
+          (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --build-cache)
+          ccache --show-stats || true
+      - name: Signature
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          "$BT/zipalign" -f -p 4 "$APK" aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/keys/pear-release.keystore" --ks-key-alias pear \
+            --ks-pass "file:$RUNNER_TEMP/keys/keystore-password.txt" --out "pear-$VERSION.apk" aligned.apk
+          "$BT/apksigner" verify "pear-$VERSION.apk"
+          # Même clé que les versions déjà installées, sinon Android refuse la mise à jour.
+          "$BT/apksigner" verify --print-certs "pear-$VERSION.apk" | grep -i "certificate SHA-256"
+          rm -f aligned.apk
+      - name: Description signée
+        env:
+          KEY_FILE: ${{ runner.temp }}/keys/release-key.hex
+        run: |
+          node --input-type=module -e "
+          import { createHash } from 'node:crypto';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { ed25519 } from '@noble/curves/ed25519.js';
+          import { bytesToHex, hexToBytes } from '@noble/curves/utils.js';
+          const { VERSION, CODE, KEY_FILE } = process.env;
+          const hash = createHash('sha256').update(readFileSync('pear-' + VERSION + '.apk')).digest('hex');
+          const text = readFileSync('CHANGELOG.md', 'utf8').replace(/\r\n/g, '\n');
+          const start = text.indexOf('## ' + VERSION);
+          const next = text.indexOf('\n## ', start + 4);
+          const section = text.slice(start, next < 0 ? undefined : next).split('\n').slice(1).join('\n').replace(/^#(#+) /gm, '\$1 ').trim();
+          const message = new TextEncoder().encode('pear-release-v1\n' + CODE + '\n' + hash);
+          const signature = bytesToHex(ed25519.sign(message, hexToBytes(readFileSync(KEY_FILE, 'utf8').trim())));
+          writeFileSync('body.md', section + '\n\nversionCode: ' + CODE + '\nsha256: ' + hash + '\nsignature: ' + signature + '\n');
+          console.log('sha256 : ' + hash);
+          "
+      - name: APK en pièce jointe du workflow (compiler seulement)
+        if: ${{ !inputs.publier }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: pear-${{ inputs.version }}
+          path: pear-${{ inputs.version }}.apk
+          retention-days: 3
+      - name: Notes embarquées commitées
+        if: inputs.publier
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add src/update/release-notes.json
+          git diff --cached --quiet || { git commit -m "Notes de version $VERSION embarquées"; git push; }
+      - name: Release
+        if: inputs.publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" "pear-$VERSION.apk" --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "Pear $VERSION" --notes-file body.md --latest
+      - name: Notification aux téléphones
+        if: inputs.publier
+        env:
+          ANNOUNCE_SECRET: ${{ secrets.ANNOUNCE_SECRET }}
+        run: |
+          if [ -z "$ANNOUNCE_SECRET" ]; then echo "ANNOUNCE_SECRET absent : pas de notification."; exit 0; fi
+          curl -sf -o /dev/null -X POST https://pear-drab.vercel.app/api/announce \
+            -H "Authorization: Bearer $ANNOUNCE_SECRET" -H "Content-Type: application/json" \
+            -d "{\"version\":\"$VERSION\",\"versionCode\":$CODE}" && echo "Annonce envoyée." || { echo "Annonce refusée"; exit 1; }
+      - name: Nettoyage
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys" google-services.json
