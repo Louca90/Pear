@@ -537,15 +537,17 @@ export function MediaEditor({ uri, kind, takenAt, initialFilter = 'none', onTool
       const state = touch.current;
       if (!state.ignored && !state.target && state.swiping && state.direction !== 0) settleSwipe(state.direction, false);
     },
-    // Un toucher : modifie le texte touché, ou en commence un nouveau.
+    // Un toucher : modifie le texte touché.
     tap: (x: number, y: number, absoluteY: number) => {
       if (busy || onChrome(absoluteY)) return;
       const hit = layerAt(layers, sizes, x, y);
+      // Toucher un texte le modifie ; ailleurs, le média ne fait rien (le texte s'ajoute par l'outil
+      // Texte), sauf refermer la rangée Ambiance.
       if (hit?.kind === 'text') {
         vibrate();
         setEditing(hit);
-      } else if (!hit) {
-        startNewText();
+      } else if (!hit && ambiancing) {
+        setAmbiancing(false);
       }
     },
   };

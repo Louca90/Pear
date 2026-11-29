@@ -16,6 +16,13 @@ describe('lien de pairing', () => {
     expect(buildPairingLink(publicKey)).toBe(`pear://pair?k=${publicKey}`);
   });
 
+  it('retrouve le lien au milieu d’un message copié', () => {
+    const { publicKey } = createIdentity();
+    const link = buildPairingLink(publicKey, 'Louca');
+    expect(parsePairingLink(`Ajoute-moi sur Pear : ${link}.`)).toEqual({ publicKey, name: 'Louca' });
+    expect(parsePairingLink(`\n${link}\n`)).toEqual({ publicKey, name: 'Louca' });
+  });
+
   it('raccourcit le pseudo à 20 caractères', () => {
     const { publicKey } = createIdentity();
     const parsed = parsePairingLink(buildPairingLink(publicKey, 'a'.repeat(50)));
