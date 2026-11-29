@@ -1,9 +1,9 @@
 import { AppState } from 'react-native';
 import { randombytes_buf, to_base64 } from 'react-native-libsodium';
 
-import { lastKnownLocation } from '../../../modules/pear-native';
+import { lastKnownLocation, measureLocation } from '../../../modules/pear-native';
 import { addMessage, getMessage, getSetting, setLocationText, setSetting } from '../database';
-import { isSharing, locationText, OPEN_SHARE_WINDOW_S, parseLocation, parseLocationText, SharedLocation } from '../location';
+import { isSharing, locationText, OPEN_SHARE_KEEP_MS, parseLocation, parseLocationText, SharedLocation } from '../location';
 import { log } from '../../log';
 
 import { ChatCore } from './core';
@@ -22,13 +22,30 @@ import { Payload } from './types';
 const KEEP_MS = 60 * 1000;
 const SHARES_KEY = 'location_shares';
 
-// open : « tant que l'app est ouverte » (voir OPEN_SHARE_WINDOW_S).
+// open : « tant que l'app est ouverte » (voir OPEN_SHARE_KEEP_MS).
 // once : position envoyée une seule fois, gardée ici jusqu'à ce que la connexion directe l'emporte.
 type Share = { id: string; until: number; open?: boolean; once?: boolean };
 
-// Un partage « app ouverte » laissé par un lancement précédent (Pear fermé) s'arrête au premier tour.
-const launchedAt = Date.now();
-const openSince = new Map<string, number>();
+// Un partage « tant que l'app est ouverte » ne s'arrête plus tout seul (ni en quittant l'app,
+// ni à la relance) : il envoie la position quand Pear est au premier plan, se tait sinon, et reprend
+// dès le retour. Seuls « Arrêter » et le mode discret l'arrêtent (voir OPEN_SHARE_KEEP_MS).
+
+// Une nouvelle mesure de position au plus toutes les MEASURE_EVERY_MS pendant un partage : la dernière
+// position connue d'Android peut sinon rester figée.
+const MEASURE_EVERY_MS = 45 * 1000;
+let lastMeasure = 0;
+let measuring = false;
+function measureIfNeeded() {
+  const now = Date.now();
+  if (measuring || now - lastMeasure < MEASURE_EVERY_MS) return;
+  measuring = true;
+  lastMeasure = now;
+  measureLocation()
+    .catch(() => null)
+    .finally(() => {
+      measuring = false;
+    });
+}
 
 // Mes partages en cours, par contact. Gardés dans les réglages : un partage reprend si Pear est rouvert
 // avant sa fin.
@@ -102,11 +119,10 @@ export function startLocation(core: ChatCore, contact: string, seconds: number, 
   stopLocation(core, contact);
   const now = Date.now();
   const id = to_base64(randombytes_buf(16));
-  const until = now + (open ? OPEN_SHARE_WINDOW_S : seconds) * 1000;
+  const until = now + (open ? OPEN_SHARE_KEEP_MS : seconds * 1000);
   const location: SharedLocation = { ...position, at: now, until, ...(open ? { open: true as const } : {}) };
   addMessage({ id, contact, mine: 1, text: locationText(location), status: 'read', created_at: now, kind: 'location', conn_session: core.sessionFor(contact) });
   loadShares().set(contact, { id, until, ...(open ? { open: true } : {}) });
-  if (open) openSince.set(contact, now);
   saveShares();
   core.keepConnected(contact, KEEP_MS);
   send(core, contact, id, location);
@@ -150,20 +166,22 @@ export function tickLocations(core: ChatCore) {
       continue;
     }
     const contact = key;
-    // « App ouverte » : arrêté si Pear n'est plus au premier plan, ou s'il vient d'un lancement précédent.
-    const staleOpen = share.open && (AppState.currentState !== 'active' || (openSince.get(contact) ?? 0) < launchedAt);
-    if (staleOpen || now >= share.until || !getMessage(share.id, contact)) {
+    // « App ouverte » : jamais fini tout seul (un partage d'une version précédente, à la fin courte, est
+    // prolongé ici). Les autres : fin à leur heure. Message supprimé : plus rien ne part.
+    if ((!share.open && now >= share.until) || !getMessage(share.id, contact)) {
       // Fini, ou message supprimé : plus rien ne part.
       stopLocation(core, contact);
       continue;
     }
     core.keepConnected(contact, KEEP_MS);
-    const position = lastKnownLocation();
-    if (!position) continue;
+    // La fin glisse même sans nouvelle position : le partage ne s'éteint pas faute de mesure.
     if (share.open) {
-      share.until = now + OPEN_SHARE_WINDOW_S * 1000;
+      share.until = now + OPEN_SHARE_KEEP_MS;
       saveShares();
     }
+    if (AppState.currentState === 'active') measureIfNeeded();
+    const position = lastKnownLocation();
+    if (!position) continue;
     const location: SharedLocation = { ...position, at: now, until: share.until, ...(share.open ? { open: true as const } : {}) };
     setLocationText(share.id, contact, 1, locationText(location));
     send(core, contact, share.id, location);
@@ -175,6 +193,19 @@ export function tickLocations(core: ChatCore) {
 // Pear passe en arrière-plan : les partages « tant que l'app est ouverte » s'arrêtent tout de suite.
 export function stopOpenLocations(core: ChatCore) {
   for (const [contact, share] of [...loadShares()]) if (share.open && !share.once) stopLocation(core, contact);
+}
+
+// Retour dans l'app. Les partages en cours repartent tout de suite : une mesure fraîche, puis
+// la position envoyée dès que la connexion directe est rouverte (quelques secondes), sans rien relancer.
+export function noteAppStateForLocations(core: ChatCore, state: string) {
+  if (state !== 'active' || loadShares().size === 0) return;
+  lastMeasure = 0;
+  measureLocation()
+    .catch(() => null)
+    .finally(() => {
+      tickLocations(core);
+      setTimeout(() => AppState.currentState === 'active' && tickLocations(core), 4000);
+    });
 }
 
 // Une position reçue du contact (première ou mise à jour d'un partage déjà affiché).

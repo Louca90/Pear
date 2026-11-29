@@ -883,12 +883,13 @@ export const en: Dictionary = {
     aide: 'The media is erased after being opened once.',
   },
   position: {
+    appFermee: 'Pear closed · position from {quand}',
     ponctuelle: 'Location sent',
     seulementActuelle: 'Send only my current location',
     sArrete: 'Stops on its own',
     uneJournee: 'For a day',
     tantQueOuverte: 'While the app is open',
-    tantQueOuverteAide: 'Stops as soon as you leave Pear',
+    tantQueOuverteAide: 'Resumes by itself as soon as you reopen Pear',
     partagerDirect: 'Share live',
     seulVoit: 'Encrypted · only {nom} sees your location',
     titre: 'Live location',
@@ -987,6 +988,7 @@ export const en: Dictionary = {
     fondReglages: 'Samsung settings',
   },
   carte: {
+    derniere: 'Last position {quand}',
     titre: 'Map',
     voir: 'See on the map',
     toi: 'You',

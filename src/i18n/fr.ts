@@ -882,12 +882,13 @@ export const fr = {
     aide: 'Le média s\'efface après avoir été ouvert une fois.',
   },
   position: {
+    appFermee: 'Pear fermé · position d’{quand}',
     ponctuelle: 'Position envoyée',
     seulementActuelle: 'Envoyer seulement ma position actuelle',
     sArrete: 'S’arrête tout seul',
     uneJournee: 'Pour une journée',
     tantQueOuverte: 'Tant que l’app est ouverte',
-    tantQueOuverteAide: 'S’arrête dès que tu quittes Pear',
+    tantQueOuverteAide: 'Reprend tout seul dès que tu rouvres Pear',
     partagerDirect: 'Partager en direct',
     seulVoit: 'Chiffré · seul·e {nom} voit ta position',
     titre: 'Position en direct',
@@ -986,6 +987,7 @@ export const fr = {
     fondReglages: 'Réglages Samsung',
   },
   carte: {
+    derniere: 'Dernière position {quand}',
     titre: 'Carte',
     voir: 'Voir sur la carte',
     toi: 'Toi',
