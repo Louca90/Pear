@@ -344,11 +344,19 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   // Double appui : met le cœur, ou l'enlève s'il y est déjà.
   const likeMessage = (message: Message) => chat.react(contactKey, message.id, LIKE);
 
+  // Le clavier s’ouvre à chaque fois. Un champ resté actif après la fermeture du clavier (geste retour)
+  // ne rouvre pas le clavier sur un simple focus : on le retire puis on le redonne, après la fermeture
+  // du menu du message (sinon le focus partait pendant que le menu se refermait).
+  const focusComposer = () => {
+    input.current?.blur();
+    setTimeout(() => input.current?.focus(), 80);
+  };
+
   const startReply = (message: Message) => {
     if (editing) setDraft('');
     setEditing(null);
     setReplyingTo(message);
-    input.current?.focus();
+    focusComposer();
   };
 
   const saveMedia = async (message: Message) => {
@@ -399,7 +407,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
               setReplyingTo(null);
               setEditing(message);
               setDraft(message.text);
-              input.current?.focus();
+              focusComposer();
             },
           },
         ]

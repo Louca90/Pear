@@ -83,6 +83,7 @@
       "./plugins/with-screen-share",
       "./plugins/with-pip-alive",
       "./plugins/with-notification-icon",
+      "./plugins/with-prepared-text-layout",
       [
         "expo-navigation-bar",
         {
