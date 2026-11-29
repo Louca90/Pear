@@ -29,6 +29,7 @@ import { decideOffer } from '../limits';
 import { clearFileProgress, showFilePaused, showFileProgress } from '../notifications';
 
 import { ChatCore } from './core';
+import { replyToOf } from './payloads';
 import { notifyMessage } from './notify';
 import { flush } from './outbox';
 import {
@@ -90,6 +91,7 @@ export async function sendFile(core: ChatCore, contact: string, file: PickedFile
     conn_session: core.sessionFor(contact),
     meta: encodeMeta(file.meta),
     album: file.album ?? null,
+    reply_to: file.replyTo ?? null,
   });
   flush(core, contact);
   wakeIfNeeded(core, contact);
@@ -221,6 +223,7 @@ export function receiveFileOffer(core: ChatCore, contact: string, data: Payload)
       conn_session: core.sessionFor(contact),
       meta: encodeMeta(sanitizeMeta(data.meta)),
       album: isValidFileId(data.album) ? data.album : null,
+      reply_to: replyToOf(data),
       expires_at: expiryFor(Date.now(), validTtl(data.ttl)),
       view_once: data.once === true && (data.kind === 'image' || data.kind === 'video') ? 1 : 0,
     });

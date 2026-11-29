@@ -155,13 +155,20 @@ export async function showReactionNotification(contact: string, title: string, b
   });
 }
 
-// L'app est ouverte : ses notifications n'ont plus lieu d'être (messages, réactions, demandes, mise à
-// jour, appel manqué…). Restent celles d'un travail en cours : fichier reçu, carte téléchargée,
-// envoi qui se termine, appel.
+// L'app est ouverte : ses notifications n'ont plus lieu d'être (demandes, mise à jour…). Restent celles
+// d'un travail en cours : fichier reçu, carte téléchargée, envoi qui se termine, appel. Restent aussi
+// celles d'une conversation (message, réaction, appel manqué, statut) : elles ne s'effacent qu'en
+// ouvrant cette conversation (clearMessageNotification).
 export async function clearShownNotifications() {
   const keep = new Set([FILE_NOTIFICATION_ID, MAP_NOTIFICATION_ID, SEND_NOTIFICATION_ID]);
   const shown = await notifee.getDisplayedNotifications();
-  const ids = shown.map((item) => item.id).filter((id): id is string => !!id && !keep.has(id) && !id.startsWith('call:'));
+  const ids = shown
+    .filter((item) => {
+      const data = item.notification?.data;
+      return typeof data?.contact !== 'string';
+    })
+    .map((item) => item.id)
+    .filter((id): id is string => !!id && !keep.has(id) && !id.startsWith('call:'));
   if (ids.length > 0) await notifee.cancelDisplayedNotifications(ids);
   await pruneCovers();
 }
@@ -169,7 +176,16 @@ export async function clearShownNotifications() {
 export function clearMessageNotification(contact: string) {
   deleteCover(contact);
   notifee.cancelNotification(contact).catch((e) => log.warn('notification', e));
+  // Avec le message, tout ce qui renvoie à cette conversation (j'aime, appel manqué).
+  notifee
+    .getDisplayedNotifications()
+    .then((shown) => {
+      const ids = shown.filter((item) => item.notification?.data?.contact === contact && item.id && !item.id.startsWith('call:')).map((item) => item.id as string);
+      return ids.length > 0 ? notifee.cancelDisplayedNotifications(ids) : undefined;
+    })
+    .catch((e) => log.warn('notification', e));
 }
+
 
 // Réception d'un fichier, app en arrière-plan ou fermée : une notification de service de premier plan
 // (sans elle Android coupe le processus en cours de transfert) avec une barre de progression.

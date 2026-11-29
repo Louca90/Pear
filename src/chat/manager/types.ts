@@ -60,6 +60,8 @@ export type PickedFile = {
   keepSource?: boolean;
   // Compléments envoyés avec le fichier (forme d'onde d'un vocal, miniature floue…).
   meta?: MessageMeta;
+  // Le message auquel ce fichier répond (un vocal en réponse, par exemple).
+  replyTo?: string | null;
   // Album : le même identifiant pour les médias envoyés ensemble.
   album?: string;
   // Photo ou vidéo à vue unique (lot 4.7).

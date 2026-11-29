@@ -792,7 +792,12 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
                 setAttachOpen(false);
                 setStickersOpen(true);
               }}
-              onVoiceRecorded={(uri, seconds, wave) => sendPicked({ uri, name: `vocal-${seconds}s.m4a`, size: 0, mime: 'audio/mp4', kind: 'audio', ...(wave ? { meta: { wave } } : {}) })}
+              onVoiceRecorded={(uri, seconds, wave) => {
+                // Un vocal en réponse garde la citation, comme un texte.
+                const replyTo = replyingTo?.id ?? null;
+                setReplyingTo(null);
+                return sendPicked({ uri, name: `vocal-${seconds}s.m4a`, size: 0, mime: 'audio/mp4', kind: 'audio', replyTo, ...(wave ? { meta: { wave } } : {}) });
+              }}
               onVoiceTooShort={() => setToast({ text: t('chat.maintenirMicro'), token: Date.now() })}
             />
             </>

@@ -26,7 +26,7 @@ import { encodeMeta, parseMeta, sanitizeMeta } from '../meta';
 import { ChatCore } from './core';
 import { notifyMessage } from './notify';
 import { sendEvent } from './outbox';
-import { fileExtras, textPayload } from './payloads';
+import { fileExtras, replyToOf, textPayload } from './payloads';
 import { noteAttempt } from './secure';
 import { expiryFor, validTtl } from '../ephemeral';
 import { setProgress } from './transfers';
@@ -216,11 +216,14 @@ export function receiveRelayOffer(core: ChatCore, contact: string, data: Payload
     file_key: data.key,
     meta: encodeMeta(sanitizeMeta(data.meta)),
     album: isValidFileId(data.album) ? data.album : null,
+    reply_to: replyToOf(data),
     expires_at: expiryFor(Date.now(), validTtl(data.ttl)),
     view_once: data.once === true && (kind === 'image' || kind === 'video') ? 1 : 0,
   });
   addRelayIncoming({ file_id: relay, contact, message_id: id, size });
-  if (auto) downloadRelayFile(core, contact, id).catch((e) => log.warn('réception par le relais', e));
+  // Suivi par le réveil en arrière-plan : la tâche du push attend la fin du téléchargement. Sans ça,
+  // Android rendormait l'app au milieu et le vocal restait « en réception » jusqu'à la réouverture.
+  if (auto) core.track(downloadRelayFile(core, contact, id).catch((e) => log.warn('réception par le relais', e)));
   // Un fichier proposé ne compte pas comme « non lu » : sans sa date, la notification ne partait pas.
   else if (AppState.currentState !== 'active') notifyMessage(core, contact, getMessage(id, contact)?.created_at);
   core.notify();
