@@ -178,8 +178,10 @@ function downloadPack(mapStyle: string, bounds: RegionBounds, onProgress: (fract
     OfflineManager.createPack(
       { mapStyle, bounds, minZoom, maxZoom, metadata: { name } },
       (pack, status) => {
+        // MapLibre continue d'envoyer l'état du pack une fois fini : rien ne doit plus remonter.
+        if (settled) return;
         onProgress(Math.min(1, status.percentage / 100));
-        if (status.state === 'complete' && !settled) {
+        if (status.state === 'complete') {
           settled = true;
           resolve(pack.id);
         }
@@ -224,12 +226,25 @@ let downloads: MapDownloads = { region: null, france: null, zone: null };
 const downloadListeners = new Set<() => void>();
 const running = new Map<keyof MapDownloads, Promise<unknown>>();
 
+// La notification suit les téléchargements dans l'ordre : un affichage en retard ne passe jamais après
+// l'effacement (sinon une notification « 100 % » restait une fois tout fini).
+let notification = Promise.resolve();
 function setDownloads(change: Partial<MapDownloads>) {
   downloads = { ...downloads, ...change };
   downloadListeners.forEach((listener) => listener());
-  const active = [downloads.region, downloads.france, downloads.zone?.progress].filter((value): value is number => value !== null && value !== undefined);
-  if (active.length > 0) showMapDownload(Math.min(...active)).catch((e) => log.warn('carte', e));
-  else clearMapDownload().catch((e) => log.warn('carte', e));
+  notification = notification
+    .then(() => {
+      const active = [downloads.region, downloads.france, downloads.zone?.progress].filter((value): value is number => value !== null && value !== undefined);
+      return active.length > 0 ? showMapDownload(Math.min(...active)) : clearMapDownload();
+    })
+    .catch((e) => log.warn('carte', e));
+}
+
+// Une progression qui arrive après la fin d'un téléchargement est ignorée.
+function progressOf(kind: keyof MapDownloads, change: (fraction: number) => Partial<MapDownloads>) {
+  return (fraction: number) => {
+    if (running.has(kind)) setDownloads(change(fraction));
+  };
 }
 
 export function subscribeMapDownloads(listener: () => void) {
@@ -287,7 +302,7 @@ export function startRegionDownload(center: Point): Promise<MapRegion> {
   writePending((pending) => ({ ...pending, region: { center } }));
   setDownloads({ region: 0 });
   return track('region', async () => {
-    const region = await downloadRegion(center, (fraction) => setDownloads({ region: fraction }));
+    const region = await downloadRegion(center, progressOf('region', (fraction) => ({ region: fraction })));
     writePending(({ region: _done, ...rest }) => rest);
     return region;
   });
@@ -297,7 +312,7 @@ export function startFranceDownload(): Promise<MapPack> {
   writePending((pending) => ({ ...pending, france: true }));
   setDownloads({ france: 0 });
   return track('france', async () => {
-    const pack = await downloadFrance((fraction) => setDownloads({ france: fraction }));
+    const pack = await downloadFrance(progressOf('france', (fraction) => ({ france: fraction })));
     writePending(({ france: _done, ...rest }) => rest);
     return pack;
   });
@@ -307,7 +322,7 @@ export function startZoneDownload(center: Point, name: string): Promise<MapRegio
   writePending((pending) => ({ ...pending, zone: { center, name } }));
   setDownloads({ zone: { name, progress: 0 } });
   return track('zone', async () => {
-    const zone = await downloadZoneAround(center, (fraction) => setDownloads({ zone: { name, progress: fraction } }));
+    const zone = await downloadZoneAround(center, progressOf('zone', (fraction) => ({ zone: { name, progress: fraction } })));
     writePending(({ zone: _done, ...rest }) => rest);
     return zone;
   });
