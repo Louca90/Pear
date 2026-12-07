@@ -938,7 +938,9 @@ function App() {
         // Des pages « Quoi de neuf » pour cette version : elles remplacent la popup courte.
         updatedInfo.pages.length > 0 ? <WhatsNew pages={updatedInfo.pages} onClose={closeUpdated} /> : <UpdatedPopup info={updatedInfo} onClose={closeUpdated} />
       )}
-      {identity && !error && <ShareReceiver contacts={contacts} ready={!blocked} onSent={(publicKey) => setRoute({ name: 'chat', publicKey })} />}
+      {/* Verrou fermé : le partage attend le déverrouillage (sa feuille, ouverte par-dessus, gênait la demande
+          d'empreinte, et rien ne se passait). Il est lu une fois l'app ouverte. */}
+      {identity && !error && <ShareReceiver contacts={contacts} ready={!blocked && locked === false} onSent={(publicKey) => setRoute({ name: 'chat', publicKey })} />}
       <DialogHost />
       {themeFade}
       {locked !== false && <LockScreen waiting={locked === null} onUnlock={() => setLocked(false)} />}

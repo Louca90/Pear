@@ -33,11 +33,8 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
   const check = useCallback(() => {
     takeSharedMedia()
       .then((items) => {
-        if (items.length === 0) return;
-        // Choisi directement dans le menu Partager : le contact est déjà connu, pas de sélecteur.
-        const target = items[0].contact;
-        if (target && contactsRef.current.some((contact) => contact.publicKey === target && !contact.pending)) void sendRef.current(items, [target]);
-        else setShared(items);
+        // Gardé jusqu'à ce que l'app soit ouverte (verrou) : voir plus bas.
+        if (items.length > 0) setShared(items);
       })
       .catch((e) => log.warn('partage reçu', e));
   }, []);
@@ -110,6 +107,15 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
     };
   }, [ready, check]);
 
+  // Partage vers un contact du menu Partager : part dès que l'app est ouverte.
+  const directTarget = ready && shared?.[0]?.contact && contacts.some((contact) => contact.publicKey === shared[0].contact && !contact.pending) ? shared[0].contact : null;
+  useEffect(() => {
+    if (!directTarget || !shared) return;
+    const items = shared;
+    setShared(null);
+    void sendRef.current(items, [directTarget]);
+  }, [directTarget, shared]);
+
   const sendTo = async (items: SharedMedia[], keys: string[]) => {
     try {
       for (const [index, key] of keys.entries()) {
@@ -142,7 +148,12 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
   // Après sendRef : un partage vers un contact choisi dans le menu Partager (raccourci) part sans sélecteur,
   // donc sans que shared soit rempli. Placé avant, ce retour laissait sendRef vide : l'app s'ouvrait et
   // rien ne partait.
-  if (!shared) return null;
+  // Choisi directement dans le menu Partager, le contact est déjà connu : envoi sans sélecteur, et
+  // seulement l'app ouverte (jamais derrière le verrou).
+  const target = shared?.[0]?.contact;
+  const direct = !!target && contacts.some((contact) => contact.publicKey === target && !contact.pending);
+  // Verrouillée (ou pas encore ouverte) : la feuille et l'envoi attendent le déverrouillage.
+  if (!shared || !ready || direct) return null;
   const send = (keys: string[]) => {
     const items = shared;
     setShared(null);
