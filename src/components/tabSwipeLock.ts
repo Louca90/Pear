@@ -70,7 +70,9 @@ export function useTabSwipeGesture(enabled: boolean, { edges = false }: { edges?
     onDeactivate: (event) => {
       if (!active.current) return;
       active.current = false;
-      handlers?.release(event.translationX, event.velocityX / 1000);
+      // Geste coupé (un autre geste ou le système a pris le doigt) : la page revient, pas de changement d'onglet.
+      if (event.canceled) handlers?.cancel();
+      else handlers?.release(event.translationX, event.velocityX / 1000);
     },
     onFinalize: () => {
       if (!active.current) return;
