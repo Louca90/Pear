@@ -1,5 +1,35 @@
 # Journal des versions
 
+## 1.10.9 (versionCode 24)
+
+Reprend la version de test 1.10.8.
+
+### Résumé
+
+- Le journal peut s'enregistrer directement dans Téléchargements (ou un autre dossier), sans passer par une autre app.
+- La connexion directe entre téléphones ne se coupe plus toutes les quelques secondes après s'être rétablie.
+- Un partage depuis la galerie abandonné ne revient plus quand on rouvre Pear.
+- En tirant pour les éphémères, la poire se remplit toujours en partant de vide.
+- L'appareil photo s'ouvre plus vite.
+
+### Détails
+
+#### Nouveautés
+
+- Diagnostic → Enregistrer le journal : on choisit un dossier (Téléchargements, Documents…) et le fichier y est écrit. « Exporter le journal » reste là pour l'envoyer à quelqu'un.
+
+#### Corrections
+
+- Connexion : quand la connexion revenait, un ancien signal de l'autre téléphone, arrivé un peu après par le serveur, faisait refaire une connexion neuve et casser celle qui venait de s'établir. La connexion se coupait alors en boucle toutes les 10 à 30 secondes. Ce signal est maintenant ignoré tant que l'autre téléphone répond.
+- Partage : rouvert depuis les apps récentes après qu'Android l'avait fermé en arrière-plan, Pear reprenait l'ancien partage de la galerie et reproposait de l'envoyer. Un sélecteur de contacts laissé ouvert plus de 2 minutes en quittant l'app est aussi abandonné.
+- Éphémères : au début du geste, la poire apparaissait pleine puis se vidait avant de se remplir. Elle part maintenant de 0 %.
+- Appareil photo : il était reconstruit à chaque ouverture de l'onglet au lieu de rester prêt.
+- Journal : toucher plusieurs fois « Exporter le journal » faisait échouer le partage.
+
+#### Technique
+
+- Le relevé des moments où l'app est occupée dans une conversation est retiré : il a servi à trouver le problème du clavier.
+
 ## 1.10.8 (versionCode 23)
 
 ### Résumé
