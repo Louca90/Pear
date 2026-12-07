@@ -1,5 +1,23 @@
 # Journal des versions
 
+## 1.10.4 (versionCode 19)
+
+### Résumé
+
+- Le clavier s'ouvre de nouveau en douceur dans une conversation.
+- Une conversation s'ouvre plus vite.
+
+### Détails
+
+#### Corrections
+
+- Clavier : pendant qu'il s'ouvre ou se ferme, la conversation et la saisie glissent d'un bloc ; la place n'est prise qu'une fois, clavier ouvert. Avant, toute la liste des messages était remise en page à chaque image de l'animation, et le clavier ramait en apparaissant.
+- Ouverture d'une conversation : moins de messages dessinés d'un coup à l'ouverture, la suite vient juste après.
+
+#### Technique
+
+- Journal (Diagnostic → Exporter le journal) : le temps d'ouverture de chaque conversation, sans contenu, pour comprendre un gel.
+
 ## 1.10.3 (versionCode 18)
 
 Reprend les versions de test 1.10.1 et 1.10.2.
