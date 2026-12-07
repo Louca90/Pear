@@ -1,6 +1,6 @@
 {
-  "version": "1.10.8",
-  "versionCode": 23,
+  "version": "1.10.9",
+  "versionCode": 24,
   "summary": "- Le journal peut s'enregistrer directement dans Téléchargements (ou un autre dossier), sans passer par une autre app.\n- La connexion directe entre téléphones ne se coupe plus toutes les quelques secondes après s'être rétablie.\n- Un partage depuis la galerie abandonné ne revient plus quand on rouvre Pear.\n- En tirant pour les éphémères, la poire se remplit toujours en partant de vide.\n- L'appareil photo s'ouvre plus vite.",
   "pages": {
     "1.6.0": [
