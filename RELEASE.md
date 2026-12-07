@@ -49,6 +49,8 @@ Le workflow « Publier Pear » (`.github/workflows/release.yml`) remplace les é
    - `test` coché : pré-version pour le programme testeur, sans notification ;
    - par défaut : release stable + notification.
 3. Compter environ 15 minutes (plus après un changement de dépendances). Les notes embarquées sont commitées par le bot.
+4. Donner tout de suite à Louca le lien du run pour suivre en direct (`https://github.com/Louca90/Pear/actions/runs/<id>`, lu avec `gh api 'repos/Louca90/Pear/actions/runs?branch=<branche>&per_page=1'`), puis le lien de la release une fois publiée.
+5. Ne rien pousser sur la branche du run tant qu'il tourne : le bot y pousse les notes embarquées, un push entre-temps le fait échouer et la release ne part pas.
 
 ## Version de test (programme testeur)
 
