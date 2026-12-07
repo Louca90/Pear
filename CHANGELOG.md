@@ -1,5 +1,21 @@
 # Journal des versions
 
+## 1.10.2 (versionCode 17)
+
+### Résumé
+
+- Le clavier ne rame plus en écrivant, et effacer en restant appuyé va vite (clavier Samsung compris).
+- Sur l'accueil, on change d'onglet en glissant n'importe où dans la liste.
+- Le menu d'une conversation maintenue ne déborde plus.
+
+### Détails
+
+#### Corrections
+
+- Conversation : la saisie garde son texte elle-même ; une lettre tapée ne redessine plus toute la conversation. Fini les ratés du clavier Samsung et l'effacement maintenu au ralenti.
+- Accueil : une conversation se glisse seulement vers la droite pour l'épingler ; vers la gauche, le glissé passe à l'onglet suivant, d'où qu'il parte. « Marquer comme lu » reste dans le menu de la conversation maintenue.
+- Accueil : le menu d'une conversation maintenue s'élargit selon son texte (police agrandie, langues), sans dépasser l'écran.
+
 ## 1.10.1 (versionCode 16)
 
 ### Résumé
