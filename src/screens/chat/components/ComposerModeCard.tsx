@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -40,7 +40,9 @@ export function ComposerModeCard({ mode, name, onCancel, onJump }: { mode: Mode 
   const colors = useColors();
   const styles = useStyles();
   const [shown, setShown] = useState<Mode | null>(mode);
-  const [height, setHeight] = useState(0);
+  // La hauteur mesurée reste sur le fil de l'interface : aucun nouveau rendu pendant l'animation, et
+  // la carte part bien de 0 (avant, elle apparaissait un instant à pleine hauteur avant la mesure).
+  const height = useSharedValue(0);
   const open = useSharedValue(mode ? 1 : 0);
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export function ComposerModeCard({ mode, name, onCancel, onJump }: { mode: Mode 
       }),
     );
   }, [mode, open]);
-  const wrapperStyle = useAnimatedStyle(() => (height ? { height: open.get() * height, opacity: open.get() } : { opacity: open.get() }));
+  const wrapperStyle = useAnimatedStyle(() => ({ height: open.get() * height.get(), opacity: height.get() > 0 ? open.get() : 0 }));
 
   if (!shown) return null;
   const { kind, message } = shown;
@@ -61,7 +63,7 @@ export function ComposerModeCard({ mode, name, onCancel, onJump }: { mode: Mode 
 
   return (
     <Reanimated.View style={[styles.wrapper, wrapperStyle]}>
-      <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)} style={styles.measure}>
+      <View onLayout={(event) => height.set(event.nativeEvent.layout.height)} style={styles.measure}>
         <Pressable
           onPress={() => kind === 'reply' && onJump(message.id)}
           style={({ pressed }) => [styles.card, pressed && kind === 'reply' && styles.pressed]}

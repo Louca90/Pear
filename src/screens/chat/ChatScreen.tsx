@@ -1,6 +1,6 @@
-import { ComponentRef, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { FlatList, Image, Keyboard, KeyboardAvoidingView, Linking, PermissionsAndroid, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ComponentRef, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AppState, FlatList, Image, Keyboard, Linking, PermissionsAndroid, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Reanimated, { useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { EASE } from '../../motion';
 import { BlurTargetView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
@@ -20,7 +20,7 @@ import { showDialog } from '../../components/dialog';
 import { ContactPickerSheet } from '../../components/ContactPickerSheet';
 import { MediaPicker } from '../../components/MediaPicker';
 import { Pear } from '../../components/Pear';
-import { Screen, useInsets } from '../../components/ui';
+import { Screen } from '../../components/ui';
 import { bubblePalette, createStyles, motion, radius, spacing, useColors } from '../../theme';
 
 import { ChatHeader } from './components/ChatHeader';
@@ -108,10 +108,32 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   const [selection, setSelection] = useState<{ message: Message; rect: Rect; origin: { y: number; height: number }; clip: { top: number; bottom: number }; position: GroupPosition; keepOriginal: boolean } | null>(null);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
-  // Le brouillon est gardé pour la liste des conversations (« Brouillon : … »), sauf pendant la modification d'un message.
+  // Le brouillon est gardé pour la liste des conversations (« Brouillon : … »), sauf pendant la modification
+  // d'un message. Écrit en base 400 ms après la dernière frappe, pas à chaque lettre (une écriture SQLite
+  // synchrone par touche ralentissait la saisie) ; tout de suite quand il est vidé, en quittant la
+  // conversation ou l'app.
+  const pendingDraft = useRef<{ contact: string; text: string } | null>(null);
+  const flushDraft = useCallback(() => {
+    const pending = pendingDraft.current;
+    if (!pending) return;
+    pendingDraft.current = null;
+    saveDraft(pending.contact, pending.text);
+  }, []);
   useEffect(() => {
-    if (!editing) saveDraft(contactKey, draft);
-  }, [contactKey, draft, editing]);
+    if (editing) return;
+    pendingDraft.current = { contact: contactKey, text: draft };
+    if (!draft) {
+      flushDraft();
+      return;
+    }
+    const timer = setTimeout(flushDraft, DRAFT_SAVE_MS);
+    return () => clearTimeout(timer);
+  }, [contactKey, draft, editing, flushDraft]);
+  useEffect(() => () => flushDraft(), [contactKey, flushDraft]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => next !== 'active' && flushDraft());
+    return () => subscription.remove();
+  }, [flushDraft]);
   // Aperçu du lien en cours de saisie (lot 4.3) : pas pendant la modification d'un message.
   const draftPreview = useDraftPreview(draft, !editing);
   const blurTarget = useRef<ViewRef>(null);
@@ -121,7 +143,11 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   const list = useRef<FlatList<Message>>(null);
   const [pulsing, setPulsing] = useState<{ id: string; token: number } | null>(null);
   const keyboardOpen = useKeyboardOpen();
-  const { top: topInset } = useInsets();
+  // Le clavier, suivi image par image sur le fil de l'interface : la conversation et la saisie (avec la
+  // carte de réponse) montent exactement avec lui, sans attendre les événements JS du clavier (avant,
+  // KeyboardAvoidingView se recalculait en JS et la carte de réponse sautait pendant l'ouverture).
+  const keyboard = useAnimatedKeyboard({ isStatusBarTranslucentAndroid: true, isNavigationBarTranslucentAndroid: true });
+  const keyboardPad = useAnimatedStyle(() => ({ paddingBottom: keyboard.height.get() }));
   const version = useSyncExternalStore(chat.subscribe, chat.getVersion);
   // Pas de saisie si l'on ne peut pas écrire : demande pas encore acceptée, contact qui nous a supprimé
   // ou bloqué, ou contact que l'on a bloqué.
@@ -381,6 +407,9 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   // ne rouvre pas le clavier sur un simple focus : on le retire puis on le redonne, après la fermeture
   // du menu du message (sinon le focus partait pendant que le menu se refermait).
   const focusComposer = () => {
+    // Clavier déjà ouvert sur la saisie : rien à refaire (le fermer puis le rouvrir faisait sauter la
+    // carte de réponse pendant son ouverture).
+    if (Keyboard.isVisible() && input.current?.isFocused()) return;
     input.current?.blur();
     setTimeout(() => input.current?.focus(), 80);
   };
@@ -661,8 +690,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
       <BlurTargetView ref={blurTarget} style={styles.flex}>
         {wallpaper && <Image source={{ uri: wallpaper }} style={styles.wallpaper} resizeMode="cover" />}
         <ChatHeader contactKey={contactKey} name={name} onBack={onBack} onInfo={onInfo} onCustomize={onCustomize} onSearch={() => setSearching(true)} onMenu={() => setMenuOpen(true)} ephemeral={ephemeral} onEphemeral={chooseEphemeral} />
-        {/* Le décalage compense la barre d'état, placée au-dessus de la zone floutée. */}
-        <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={topInset} style={styles.flex}>
+        <Reanimated.View style={[styles.flex, keyboardPad]}>
           <View ref={listArea} collapsable={false} style={styles.flex}>
           {palettes.hasWallpaper && <ComposerFade />}
           <PinnedBanner messages={pinnedMessages} onJump={(id) => jumpTo(id)} />
@@ -816,7 +844,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
               onSend={send}
               onSchedule={() => draft.trim() && setScheduling(true)}
               input={input}
-              keyboardOpen={keyboardOpen}
+              keyboardHeight={keyboard.height}
               attachOpen={attachOpen}
               onToggleAttach={() => {
                 // Le « + » ferme le clavier : le menu Joindre prend sa place au lieu de s'empiler dessus.
@@ -864,7 +892,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
             />
             </>
           )}
-        </KeyboardAvoidingView>
+        </Reanimated.View>
       </BlurTargetView>
       {selection && (
         <MessageSelection
@@ -907,6 +935,8 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   );
 }
 
+// Le brouillon est écrit en base après ce délai sans frappe (voir pendingDraft).
+const DRAFT_SAVE_MS = 400;
 const STICKY_HIDE_MS = 800;
 // Saut vers un message : au-delà de cette place, pas d'animation (trop de bulles à traverser).
 const JUMP_ANIMATED_MAX = 30;
