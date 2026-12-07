@@ -205,7 +205,10 @@ export function PullPear({ offset, dir, kind, busy, label, hold, threshold = PUL
   }));
   const grow = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(dir * offset.get(), [0, threshold], [0.7, 1], 'clamp') }] }));
 
-  const state: PearState = busy ? 'searching' : kind === 'ripening' ? 'ripening' : progress > 0 ? 'bitten' : 'idle';
+  // La poire reste montée, invisible, tant qu'on ne tire pas : au repos, aucune boucle. En « mûrit »
+  // permanent, ses trois boucles tournaient à chaque image pendant toute une conversation (sous la saisie,
+  // le clavier pouvait ramer).
+  const state: PearState = busy ? 'searching' : progress === 0 ? 'idle' : kind === 'ripening' ? 'ripening' : 'bitten';
   const full = progress >= 1;
   return (
     <Reanimated.View pointerEvents="none" style={[styles2.pull, dir === 1 ? styles2.top : styles2.bottom, fade]}>
