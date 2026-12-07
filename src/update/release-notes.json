@@ -1,7 +1,7 @@
 {
-  "version": "1.10.6",
-  "versionCode": 21,
-  "summary": "- Le clavier ne rame plus par moments dans une conversation.",
+  "version": "1.10.7",
+  "versionCode": 22,
+  "summary": "- Le clavier ne rame plus par moments dans une conversation.\n- Partager une photo depuis la galerie marche à tous les coups : vers un contact proposé par Pear, et aussi quand Pear est verrouillé par empreinte.\n- Les contacts proposés dans le menu Partager sont à jour : bonnes photos, plus de contacts supprimés.\n- La barre de saisie reprend sa taille normale, en douceur, après l'envoi d'un long message.\n- Une conversation commence à s'ouvrir dès qu'on la touche.",
   "pages": {
     "1.6.0": [
       {
