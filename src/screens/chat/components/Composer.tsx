@@ -1,6 +1,6 @@
 import { ComponentRef, RefObject, useEffect, useMemo, useState } from 'react';
 import { findNodeHandle, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import Reanimated, { SharedValue, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Reanimated, { KeyboardState, useAnimatedStyle, useSharedValue, withDelay, withTiming, type AnimatedKeyboardInfo } from 'react-native-reanimated';
 import { EASE } from '../../../motion';
 import { setIncognitoKeyboard } from '../../../../modules/pear-native';
 import { Check, Smile } from 'lucide-react-native';
@@ -38,8 +38,8 @@ type Props = {
   // Appui long sur Envoyer : programmer le message.
   onSchedule: () => void;
   input: RefObject<ComponentRef<typeof TextInput> | null>;
-  // Hauteur du clavier, suivie sur le fil de l'interface (useAnimatedKeyboard).
-  keyboardHeight: SharedValue<number>;
+  // Le clavier, suivi sur le fil de l'interface (useAnimatedKeyboard).
+  keyboard: AnimatedKeyboardInfo;
   // Pièces jointes : le « + » ouvre le menu Joindre au-dessus de la saisie.
   attachOpen: boolean;
   onToggleAttach: () => void;
@@ -72,7 +72,7 @@ export function Composer({
   onSend,
   onSchedule,
   input,
-  keyboardHeight,
+  keyboard,
   attachOpen,
   onToggleAttach,
   onCloseAttach,
@@ -113,9 +113,12 @@ export function Composer({
   }, [voice.phase, field]);
   const fieldStyle = useAnimatedStyle(() => ({ opacity: field.get(), transform: [{ scaleX: 0.92 + 0.08 * field.get() }], transformOrigin: 'left center' }));
 
-  // Sous la saisie : la barre de navigation, que le clavier recouvre peu à peu en montant (sans saut à la
-  // fin de son ouverture, quand l'événement JS arrivait).
-  const bottomPad = useAnimatedStyle(() => ({ paddingBottom: spacing.sm + Math.max(0, bottom - keyboardHeight.get()) }));
+  // Sous la saisie : la place de la barre de navigation. Clavier ouvert, la conversation a pris sa hauteur en
+  // marge (ChatScreen) : il ne reste que ce que le clavier ne couvre pas. Pendant qu'il bouge, la marge ne change
+  // pas (pas de mise en page à chaque image) : c'est le bloc entier qui glisse.
+  const bottomPad = useAnimatedStyle(() => ({
+    paddingBottom: spacing.sm + (keyboard.state.get() === KeyboardState.OPEN ? Math.max(0, bottom - keyboard.height.get()) : bottom),
+  }));
 
   const mode = useMemo(
     () => (editing ? { kind: 'edit' as const, message: editing } : replyingTo ? { kind: 'reply' as const, message: replyingTo } : null),

@@ -7,6 +7,10 @@ export const useSharedStyles = createStyles((colors) => ({
   flex: {
     flex: 1,
   },
+  keyboardClip: {
+    flex: 1,
+    overflow: 'hidden',
+  },
   metaPill: {
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
