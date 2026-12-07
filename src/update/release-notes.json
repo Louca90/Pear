@@ -1,7 +1,7 @@
 {
-  "version": "1.10.0",
-  "versionCode": 15,
-  "summary": "- Les messages partent et arrivent même téléphone verrouillé ou app fermée : plus de « Envoi… » pendant des minutes, ni de confirmations par paquets au déverrouillage.\n- Un message ou un vocal envoyé juste avant de quitter Pear part tout de suite.\n- Les vocaux reçus app fermée sont lisibles, et un vocal en réponse garde sa citation.\n- La carte hors ligne couvre toute la France, et le partage « tant que l'app est ouverte » reprend tout seul.\n- Le dernier emoji d'un message ne disparaît plus, et les captures d'écran peuvent être autorisées.",
+  "version": "1.10.1",
+  "versionCode": 16,
+  "summary": "- Plus de carte ni de demande d'autorisation qui s'impose : un petit point sur Profil suffit, et il s'efface une fois vu.\n- Glisser entre les onglets marche partout, Accueil et Profil compris.\n- Le clavier est plus réactif dans les conversations.\n- Partager vers Pear depuis la galerie : photos de profil à jour, plus de contacts supprimés, et tous les fichiers ou liens acceptés.\n- « Liker » depuis la notification, et « enregistre un vocal… » quand ton contact parle.",
   "pages": {
     "1.6.0": [
       {
