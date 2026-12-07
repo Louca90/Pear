@@ -1,5 +1,17 @@
 # Journal des versions
 
+## 1.10.6 (versionCode 21)
+
+### Résumé
+
+- Le clavier ne rame plus par moments dans une conversation.
+
+### Détails
+
+#### Corrections
+
+- Conversation : la petite poire du geste « tirer pour les éphémères », cachée tant qu'on ne tire pas, s'animait quand même en boucle à chaque image pendant toute la conversation. Elle reste maintenant immobile tant qu'on ne tire pas : l'affichage n'est plus chargé en permanence, et le clavier ne rame plus par moments.
+
 ## 1.10.5 (versionCode 20)
 
 ### Résumé
