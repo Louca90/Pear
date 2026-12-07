@@ -1,7 +1,7 @@
 {
-  "version": "1.10.3",
-  "versionCode": 18,
-  "summary": "- Plus de carte ni de demande d'autorisation qui s'impose : un petit point sur Profil suffit, et il s'efface une fois vu.\n- Le clavier ne rame plus en écrivant, et effacer en restant appuyé va vite (clavier Samsung compris).\n- Glisser entre les onglets marche partout, depuis n'importe où sur l'accueil.\n- Partager vers Pear depuis la galerie : photos de profil à jour, plus de contacts supprimés, et tous les fichiers ou liens acceptés.\n- « Liker » depuis la notification, et « enregistre un vocal… » quand ton contact parle.",
+  "version": "1.10.4",
+  "versionCode": 19,
+  "summary": "- Le clavier s'ouvre de nouveau en douceur dans une conversation.\n- Une conversation s'ouvre plus vite.",
   "pages": {
     "1.6.0": [
       {
