@@ -137,6 +137,7 @@ export const fr = {
     reparationDemandee: 'Réparation demandée, elle se fera dès que vous serez connectés',
     sessionReparee: 'Conversation réparée : les messages en attente repartent',
     ecrit: 'écrit…',
+    enregistreVocal: 'enregistre un vocal…',
     epingler: 'Épingler',
     desepingler: 'Désépingler',
     messageEpingle: 'Message épinglé',
@@ -369,6 +370,7 @@ export const fr = {
     abimee: 'Sauvegarde abîmée ou incomplète.',
   },
   partage: {
+    fichier: 'fichier',
     envoyer: 'Envoyer à',
     envoyerPlusieurs: 'Envoyer {n} fichiers à',
   },
@@ -458,6 +460,7 @@ export const fr = {
     envoiEnCours: 'Envoi à {nom}…',
     canal: 'Messages',
     repondre: 'Répondre',
+    liker: 'Liker',
     marquerLu: 'Marquer comme lu',
     reception: 'Réception d\'un fichier de {nom}',
     receptionPause: 'Réception en pause, ouvre Pear',

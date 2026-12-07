@@ -11,7 +11,17 @@ import { Contact } from '../storage';
 import { ContactPickerSheet } from './ContactPickerSheet';
 import { showDialog } from './dialog';
 
-// Photos et vidéos partagées vers Pear depuis la galerie ou une autre app (lot 12) : on choisit un ou
+// Les contacts proposés dans le menu Partager : les 4 avec qui on a parlé le plus récemment.
+function recentShortcuts(contacts: Contact[]) {
+  return contacts
+    .filter((contact) => !contact.pending)
+    .map((contact) => ({ key: contact.publicKey, name: contact.name, at: getLastMessage(contact.publicKey)?.created_at ?? 0 }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 4)
+    .map(({ key, name }) => ({ key, name, photo: getContactProfile(key).photo_uri }));
+}
+
+// Photos, vidéos, fichiers, textes et liens partagés vers Pear depuis la galerie ou une autre app (lot 12) : on choisit un ou
 // plusieurs contacts, chacun reçoit sa propre copie, chiffrée avec sa propre clé, puis la conversation
 // s'ouvre. Rien ne part sans ce choix.
 export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]; ready: boolean; onSent: (publicKey: string) => void }) {
@@ -32,36 +42,47 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
       .catch((e) => log.warn('partage reçu', e));
   }, []);
 
-  // Les 4 contacts les plus récents sont proposés directement dans le menu Partager d'Android.
-  const recent = contacts
-    .filter((contact) => !contact.pending)
-    .map((contact) => ({ key: contact.publicKey, name: contact.name, at: getLastMessage(contact.publicKey)?.created_at ?? 0 }))
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 4);
-  // Chaque raccourci porte la photo de profil du contact : le menu Partager l'affiche en grand, avec la
-  // petite icône de Pear en badge. La photo, chiffrée sur le disque, est lue depuis sa copie déchiffrée.
-  const recentJson = JSON.stringify(recent.map(({ key, name }) => ({ key, name, photo: getContactProfile(key).photo_uri })));
-  useEffect(() => {
-    if (!ready) return;
-    const wanted: { key: string; name: string; photo: string | null }[] = JSON.parse(recentJson);
-    let cancelled = false;
+  // Les 4 contacts les plus récents sont proposés directement dans le menu Partager d'Android. Chaque
+  // raccourci porte la photo de profil du contact : le menu Partager l'affiche en grand, avec la petite
+  // icône de Pear en badge. La liste est relue au moment de la publier (une photo changée ou un contact
+  // supprimé sans nouveau rendu de l'écran passe aussi), et republiée en quittant l'app : c'est là qu'on
+  // ouvre la galerie pour partager.
+  const recentJson = JSON.stringify(recentShortcuts(contacts));
+  const published = useRef<string | null>(null);
+  const publish = useCallback(() => {
+    const wanted = recentShortcuts(contactsRef.current);
+    const json = JSON.stringify(wanted);
+    if (json === published.current) return;
+    published.current = json;
     Promise.all(
       wanted.map(async ({ key, name, photo }) => {
+        // version : le fichier chiffré de la photo, nouveau à chaque photo reçue. Android garde l'icône
+        // d'un raccourci en cache : une version différente lui fait refaire le raccourci.
+        const version = `${photo ?? ''}|${name}`;
         try {
+          // La photo, chiffrée sur le disque, est lue depuis sa copie déchiffrée.
           const path = photo ? decodeURI((await openMedia(photo, { scope: 'app' })).replace(/^file:[/][/]/, '')) : undefined;
-          return { key, name, photo: path };
+          return { key, name, version, photo: path };
         } catch (e) {
           log.warn('photo du raccourci', e);
-          return { key, name };
+          return { key, name, version };
         }
       }),
     )
-      .then((shortcuts) => (cancelled ? undefined : setShareShortcuts(shortcuts)))
-      .catch((e) => log.warn('raccourcis de partage', e));
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, recentJson]);
+      .then((shortcuts) => setShareShortcuts(shortcuts))
+      .catch((e) => {
+        published.current = null;
+        log.warn('raccourcis de partage', e);
+      });
+  }, []);
+  useEffect(() => {
+    if (ready) publish();
+  }, [ready, recentJson, publish]);
+  useEffect(() => {
+    if (!ready) return;
+    const subscription = AppState.addEventListener('change', (next) => next !== 'active' && publish());
+    return () => subscription.remove();
+  }, [ready, publish]);
 
   useEffect(() => {
     if (!ready) return;
@@ -80,14 +101,21 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
     try {
       for (const [index, key] of keys.entries()) {
         for (const item of items) {
+          // Un texte ou un lien partagé devient un message.
+          if (item.text) {
+            chat.send(key, item.text);
+            continue;
+          }
           // L'envoi déplace le fichier du cache : chaque contact sauf le dernier reçoit une copie.
+          // Photo, vidéo, ou n'importe quel autre fichier (envoyé comme document, avec son nom).
           const video = item.mime.startsWith('video/');
+          const image = item.mime.startsWith('image/') && item.mime !== 'image/svg+xml';
           await chat.sendFile(key, {
             uri: item.uri,
-            name: video ? 'video.mp4' : 'photo.jpg',
+            name: video ? 'video.mp4' : image ? 'photo.jpg' : (item.name ?? t('partage.fichier')),
             size: item.size,
             mime: item.mime,
-            kind: video ? 'video' : 'image',
+            kind: video ? 'video' : image ? 'image' : 'file',
             keepSource: index < keys.length - 1,
           });
         }

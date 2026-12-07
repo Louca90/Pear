@@ -47,6 +47,8 @@ type Props = {
   onSendRecent: (files: PickedFile[]) => void;
   onVoiceRecorded: (uri: string, seconds: number, wave?: string) => Promise<boolean | void> | void;
   onVoiceTooShort: () => void;
+  // Le micro enregistre (ou est en pause) : le contact voit « enregistre un vocal… ».
+  onRecordingChange?: (recording: boolean) => void;
 };
 
 // La barre du bas : réponse ou modification en cours, pièce jointe, saisie, envoi et vocal.
@@ -74,6 +76,7 @@ export function Composer({
   onSendRecent,
   onVoiceRecorded,
   onVoiceTooShort,
+  onRecordingChange,
 }: Props) {
   const styles = useStyles();
   const colors = useColors();
@@ -85,6 +88,11 @@ export function Composer({
   useEffect(() => {
     if (voice.phase === 'recording') setHolds((count) => count + 1);
   }, [voice.phase]);
+  const recordingVoice = voice.phase === 'recording' || voice.phase === 'paused';
+  useEffect(() => {
+    onRecordingChange?.(recordingVoice);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seul le passage enregistre/n'enregistre plus compte
+  }, [recordingVoice]);
   useBackInterceptor(attachOpen, onCloseAttach);
   // Le micro grossit à peine quand on le touche.
   const { scale } = voice;

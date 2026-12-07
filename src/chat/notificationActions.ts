@@ -43,6 +43,8 @@ export async function handleNotificationEvent({ type, detail }: Event) {
   if (type !== EventType.ACTION_PRESS) return;
   try {
     if (detail.pressAction?.id === 'reply' && detail.input?.trim()) await chat.replyFromNotification(contact, detail.input.trim());
+    else if (detail.pressAction?.id === 'like') await chat.likeFromNotification(contact);
+    // Anciennes notifications encore affichées après la mise à jour.
     else if (detail.pressAction?.id === 'read') await chat.markReadFromNotification(contact);
   } catch (e) {
     log.warn('action de notification', e);

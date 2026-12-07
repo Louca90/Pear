@@ -9,11 +9,12 @@ export type Insets = { top: number; bottom: number };
 // Les retouches d'une vidéo (lot 10). matrix : 4 × 4 par colonnes, appliquée à (R, G, B, 1).
 export type VideoEdit = { overlayUri?: string; matrix?: number[]; startMs?: number; endMs?: number; mute?: boolean; speed?: number; bitrate: number };
 
-export type SharedMedia = { uri: string; mime: string; size: number; contact?: string };
+// text : un texte ou un lien partagé (uri vide), envoyé comme message. name : le nom d'origine du fichier.
+export type SharedMedia = { uri: string; mime: string; size: number; contact?: string; name?: string; text?: string };
 
 declare class PearNativeModule extends NativeModule<{ onBack: (event: BackEvent) => void; onDownloadProgress: (event: DownloadProgress) => void; onInsetsChange: (event: Insets) => void; onShare: () => void; onHeadset: (event: { kind: Headset }) => void; onPip: (event: { active: boolean }) => void; onCallHangUp: () => void; onScreenCapture: (event: { blocked: boolean }) => void }> {
   takeSharedMedia?(): Promise<SharedMedia[]>;
-  setShareShortcuts?(contacts: { key: string; name: string; photo?: string }[]): Promise<void>;
+  setShareShortcuts?(contacts: { key: string; name: string; version: string; photo?: string }[]): Promise<void>;
   burnOverlay(videoUri: string, overlayUri: string, bitrate: number): Promise<string>;
   editVideo?(videoUri: string, edit: VideoEdit): Promise<string>;
   captureView?(tag: number, outputUri: string, scale: number): Promise<string>;
@@ -188,7 +189,7 @@ export function burnOverlay(videoUri: string, overlayUri: string, bitrate: numbe
 
 // Photos et vidéos partagées vers Pear depuis une autre app (lot 12), copiées dans le cache. Vide sinon.
 // Les contacts récents dans le menu Partager d'Android (lot 2.6).
-export function setShareShortcuts(contacts: { key: string; name: string; photo?: string }[]) {
+export function setShareShortcuts(contacts: { key: string; name: string; version: string; photo?: string }[]) {
   return PearNative.setShareShortcuts?.(contacts) ?? Promise.resolve();
 }
 

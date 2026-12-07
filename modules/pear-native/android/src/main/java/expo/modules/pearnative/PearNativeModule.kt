@@ -1,6 +1,7 @@
 package expo.modules.pearnative
 
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.Intent
 import android.util.Rational
 import androidx.core.app.PictureInPictureModeChangedInfo
@@ -239,11 +240,39 @@ class PearNativeModule : Module() {
 
     // Partage direct (lot 2.6) : les contacts récents deviennent des raccourcis de partage. Chacun porte
     // la clé publique du contact ; Android la renvoie dans EXTRA_SHORTCUT_ID au partage. L'appel remplace
-    // tous les raccourcis précédents (un contact supprimé disparaît du menu).
+    // tous les raccourcis précédents.
+    // Les raccourcis « long-lived » restent en cache chez Android (menu Partager de Samsung) même retirés
+    // de la liste : ceux d'un contact supprimé sont effacés du cache, et ceux dont la photo ou le nom a
+    // changé (version différente) aussi, avant d'être republiés, sinon l'ancienne icône restait.
     AsyncFunction("setShareShortcuts") { contacts: List<Map<String, String>> ->
       val context = appContext.reactContext ?: return@AsyncFunction
-      val launch = Intent(context, Class.forName("com.louca.pear.MainActivity")).setAction(Intent.ACTION_VIEW)
-      val shortcuts = contacts.take(4).mapIndexed { index, contact ->
+      val launch = Intent(context, Class.forName(context.packageName + ".MainActivity")).setAction(Intent.ACTION_VIEW)
+      val wanted = contacts.take(4)
+      val prefs = context.getSharedPreferences("pear-share-shortcuts", Context.MODE_PRIVATE)
+      val ids = wanted.map { SHORTCUT_PREFIX + it["key"] }.toSet()
+      val known = try {
+        ShortcutManagerCompat.getShortcuts(
+          context,
+          ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
+        ).map { it.id }
+      } catch (e: Exception) {
+        Log.w("PearNative", "raccourcis de partage illisibles", e)
+        emptyList()
+      }
+      val gone = (known + prefs.all.keys).filter { it.startsWith(SHORTCUT_PREFIX) && it !in ids }
+      val changed = wanted.filter { contact ->
+        val saved = prefs.getString(SHORTCUT_PREFIX + contact["key"], null)
+        saved != null && saved != (contact["version"] ?: "")
+      }.map { SHORTCUT_PREFIX + it["key"] }
+      val stale = (gone + changed).distinct()
+      if (stale.isNotEmpty()) {
+        try {
+          ShortcutManagerCompat.removeLongLivedShortcuts(context, stale)
+        } catch (e: Exception) {
+          Log.w("PearNative", "raccourcis périmés", e)
+        }
+      }
+      val shortcuts = wanted.mapIndexed { index, contact ->
         ShortcutInfoCompat.Builder(context, SHORTCUT_PREFIX + contact["key"])
           .setShortLabel(contact["name"] ?: "")
           .setLongLived(true)
@@ -254,6 +283,12 @@ class PearNativeModule : Module() {
           .build()
       }
       ShortcutManagerCompat.setDynamicShortcuts(context, shortcuts)
+      // Le menu Partager (Samsung en particulier) classe les contacts selon l'usage signalé ; sans ce
+      // signal, la photo du contact pouvait ne jamais y apparaître.
+      shortcuts.forEach { ShortcutManagerCompat.reportShortcutUsed(context, it.id) }
+      val editor = prefs.edit().clear()
+      wanted.forEach { editor.putString(SHORTCUT_PREFIX + it["key"], it["version"] ?: "") }
+      editor.apply()
     }
 
     // "system" : Android montre son propre aperçu pour quitter. "app" : l'app anime elle-même le geste.
@@ -968,14 +1003,30 @@ class PearNativeModule : Module() {
     } else {
       listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
     }
+    // Un texte ou un lien partagé (sans fichier) part comme un message.
+    if (uris.isEmpty()) {
+      val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+      val item = mutableMapOf<String, Any>("uri" to "", "mime" to "text/plain", "size" to 0.0, "text" to text.take(4000))
+      intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)?.takeIf { it.startsWith(SHORTCUT_PREFIX) }?.let { item["contact"] = it.removePrefix(SHORTCUT_PREFIX) }
+      return listOf(item)
+    }
     return uris.mapIndexedNotNull { index, uri ->
       try {
-        val mime = context.contentResolver.getType(uri) ?: intent.type ?: return@mapIndexedNotNull null
-        if (!mime.startsWith("image/") && !mime.startsWith("video/")) return@mapIndexedNotNull null
-        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: if (mime.startsWith("video/")) "mp4" else "jpg"
+        // Tous les fichiers (photos, vidéos, documents…). Le type « */* » d'un partage groupé (Galerie
+        // Samsung) est remplacé par celui de chaque fichier, deviné par son extension s'il le faut.
+        val name = displayName(uri)
+        val guessed = name?.substringAfterLast('.', "")?.lowercase()?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+        val mime = context.contentResolver.getType(uri)?.takeIf { it != "*/*" }
+          ?: guessed
+          ?: intent.type?.takeIf { !it.contains('*') }
+          ?: "application/octet-stream"
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+          ?: name?.substringAfterLast('.', "")?.takeIf { it.isNotEmpty() && it.length <= 8 }
+          ?: if (mime.startsWith("video/")) "mp4" else if (mime.startsWith("image/")) "jpg" else "bin"
         val target = File(context.cacheDir, "partage-${System.currentTimeMillis()}-$index.$extension")
         context.contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(target).use { input.copyTo(it) } } ?: return@mapIndexedNotNull null
         val result = mutableMapOf<String, Any>("uri" to Uri.fromFile(target).toString(), "mime" to mime, "size" to target.length().toDouble())
+        name?.let { result["name"] = it.take(200) }
         // Partage venu d'un raccourci : la clé publique du contact choisi dans le menu.
         intent.getStringExtra(Intent.EXTRA_SHORTCUT_ID)?.takeIf { it.startsWith(SHORTCUT_PREFIX) }?.let { result["contact"] = it.removePrefix(SHORTCUT_PREFIX) }
         result
@@ -983,6 +1034,18 @@ class PearNativeModule : Module() {
         Log.w("PearNative", "média partagé illisible", e)
         null
       }
+    }
+  }
+
+  // Le nom du fichier partagé, tel que l'app d'origine le donne (null s'il n'est pas connu).
+  private fun displayName(uri: Uri): String? {
+    val context = appContext.reactContext ?: return null
+    return try {
+      context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+      } ?: uri.lastPathSegment?.substringAfterLast('/')
+    } catch (e: Exception) {
+      uri.lastPathSegment?.substringAfterLast('/')
     }
   }
 

@@ -64,7 +64,8 @@ type Item = {
   unread: number;
   pinned: boolean;
   online: boolean;
-  typing: boolean;
+  // « écrit… » ou « enregistre un vocal… ».
+  typing: 'text' | 'voice' | null;
   draft: string;
   photo: string | null;
 };
@@ -117,7 +118,7 @@ const ConversationRow = memo(function ConversationRow({ item, now, index, arrivi
   let line: string;
   if (isSelf(contact.publicKey) && !draft) line = last ? describeMessage(last) : t('notes.vide');
   else if (contact.pending) line = t('liste.enAttenteLigne');
-  else if (typing) line = t('chat.ecrit');
+  else if (typing) line = typing === 'voice' ? t('chat.enregistreVocal') : t('chat.ecrit');
   else if (draft) line = t('liste.brouillon', { texte: draft.replace(/\s+/g, ' ').trim() });
   else if (preview.kind === 'none') line = t('accueil.aucunMessage');
   else if (preview.kind === 'many') line = t('liste.nouveaux');
@@ -231,7 +232,7 @@ export function HomeScreen({ contacts, onAdd, onOpen, onRequests, onQr }: Props)
     unread: unreadCounts.get(contact.publicKey) ?? 0,
     pinned: pinnedOrder.includes(contact.publicKey),
     online: chat.isContactOnline(contact.publicKey),
-    typing: chat.isTyping(contact.publicKey),
+    typing: chat.isRecordingVoice(contact.publicKey) ? 'voice' : chat.isTyping(contact.publicKey) ? 'text' : null,
     draft: getDraft(contact.publicKey),
     };
   });

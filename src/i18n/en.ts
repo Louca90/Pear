@@ -138,6 +138,7 @@ export const en: Dictionary = {
     reparationDemandee: 'Repair requested, it will happen as soon as you\'re both connected',
     sessionReparee: 'Conversation repaired: pending messages are being resent',
     ecrit: 'typing…',
+    enregistreVocal: 'recording audio…',
     epingler: 'Pin',
     desepingler: 'Unpin',
     messageEpingle: 'Pinned message',
@@ -370,6 +371,7 @@ export const en: Dictionary = {
     abimee: 'Damaged or incomplete backup.',
   },
   partage: {
+    fichier: 'file',
     envoyer: 'Send to',
     envoyerPlusieurs: 'Send {n} files to',
   },
@@ -459,6 +461,7 @@ export const en: Dictionary = {
     envoiEnCours: 'Sending to {nom}…',
     canal: 'Messages',
     repondre: 'Reply',
+    liker: 'Like',
     marquerLu: 'Mark as read',
     reception: 'Receiving a file from {nom}',
     receptionPause: 'Download paused, open Pear',

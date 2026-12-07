@@ -4,7 +4,7 @@ import { clearPairNotification, showPairNotification } from '../notifications';
 
 import { ChatCore } from './core';
 import { sendEvent } from './outbox';
-import { getMyProfile } from './profile';
+import { getMyProfile, reshareProfile } from './profile';
 import { log } from '../../log';
 
 // Pairing à sens unique : A scanne B, A envoie une demande, B accepte (ou refuse, ou bloque).
@@ -29,6 +29,15 @@ export async function requestPairing(core: ChatCore, contact: string) {
   if (result === 'sent') setSetting(SENT_SETTING, JSON.stringify({ ...sentAt(), [contact]: Date.now() }));
 }
 
+// B vient d'accepter : une demande en retour dans la boîte de A. Son téléphone la lit en direct (topic
+// Firebase) et, nous trouvant « en attente », nous active aussitôt : la liaison aboutit même quand le
+// message « accepté » n'arrive pas (ni connexion directe ni push ; avant, A restait sur « En attente
+// de sa réponse »).
+async function replyToPairing(core: ChatCore, contact: string) {
+  if (!core.identity) return;
+  await sendPairRequest(core.identity, getMyProfile().name ?? '', contact, true);
+}
+
 // Au lancement : s'abonner au topic des demandes, lire la boîte, redéposer les demandes en attente.
 export async function startPairing(core: ChatCore, pendingContacts: string[]) {
   if (!core.identity) return;
@@ -51,6 +60,15 @@ export async function syncPairRequests(core: ChatCore) {
     if (key === core.identity.publicKey || isBlocked(key)) continue;
     const state = getContactState(key);
     if (state === 'active') continue;
+    // Demande en retour : notre demande à ce contact est acceptée (comme le message « accepté »). Sans
+    // demande de notre part (contact supprimé entre-temps), elle est ignorée.
+    if (content.reply) {
+      if (state === 'pending' && activateContact(key)) {
+        reshareProfile(core, key);
+        core.contactsChanged();
+      }
+      continue;
+    }
     if (state === 'pending') {
       activateContact(key);
       // Chacun a scanné le code de l'autre : c'est la vérification en face à face.
@@ -71,6 +89,7 @@ export function acceptPairing(core: ChatCore, contact: string) {
   setRequestState(contact, 'accepted');
   clearPairNotification(contact);
   sendEvent(core, contact, { action: 'accepted', id: '' });
+  replyToPairing(core, contact).catch((e) => log.warn('demande en retour', e));
 }
 
 export function declinePairing(core: ChatCore, contact: string) {

@@ -46,7 +46,7 @@ async function ensureChannel() {
 }
 
 // Une notification par conversation, au style « messagerie » d'Android : photo du contact, derniers
-// messages, et deux actions (répondre sans ouvrir l'app, marquer comme lu).
+// messages, et deux actions (répondre sans ouvrir l'app, liker le dernier message reçu).
 // Avec une couverture, le style « grande image » remplace le style messagerie : la phrase sous le nom, l'image floue dessous.
 export async function showMessageNotification(contact: string, name: string, photoUri: string | null, lines: NotificationLine[], coverUri: string | null = null) {
   if (lines.length === 0) return;
@@ -75,7 +75,7 @@ export async function showMessageNotification(contact: string, name: string, pho
           },
       actions: [
         { title: t('notifications.repondre'), pressAction: { id: 'reply' }, input: { placeholder: t('chat.champMessage') } },
-        { title: t('notifications.marquerLu'), pressAction: { id: 'read' } },
+        { title: t('notifications.liker'), pressAction: { id: 'like' } },
       ],
     },
   });

@@ -9,7 +9,7 @@ describe('demande de pairing', () => {
     const bob = createIdentity();
     const sealed = sealPairRequest(alice, 'Alice 🍐', bob.publicKey);
     expect(sealed).not.toContain(alice.publicKey);
-    expect(openPairRequest(bob, sealed)).toEqual({ publicKey: alice.publicKey, name: 'Alice 🍐' });
+    expect(openPairRequest(bob, sealed)).toEqual({ publicKey: alice.publicKey, name: 'Alice 🍐', reply: false });
     expect(openPairRequest(createIdentity(), sealed)).toBeNull();
   });
 
@@ -21,5 +21,12 @@ describe('demande de pairing', () => {
     expect(openPairRequest(bob, sealed)?.name).toHaveLength(40);
     expect(openPairRequest(bob, sealed.slice(0, -4) + 'AAAA')).toBeNull();
     expect(openPairRequest(bob, 42)).toBeNull();
+  });
+
+  it('une demande en retour est reconnue, une ancienne demande ne l’est pas', () => {
+    const alice = createIdentity();
+    const bob = createIdentity();
+    expect(openPairRequest(bob, sealPairRequest(alice, 'Alice', bob.publicKey, true))?.reply).toBe(true);
+    expect(openPairRequest(bob, sealPairRequest(alice, 'Alice', bob.publicKey))?.reply).toBe(false);
   });
 });

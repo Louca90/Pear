@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { Mic } from 'lucide-react-native';
 import Reanimated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -28,11 +29,58 @@ function Dot({ index, pulse, color }: { index: number; pulse: SharedValue<number
   return <Reanimated.View style={[styles.dot, { backgroundColor: color }, style]} />;
 }
 
+const BARS = [0.45, 0.8, 1, 0.65, 0.9, 0.5, 0.75];
+const BAR_HEIGHT = 16;
+
+// Une barre d'onde : elle monte et descend, décalée de sa voisine, comme une voix qu'on capte.
+function Bar({ index, peak, pulse, color }: { index: number; peak: number; pulse: SharedValue<number>; color: string }) {
+  const styles = useStyles();
+  const reduced = motion.reduced;
+  const phase = index / BARS.length;
+  const style = useAnimatedStyle(() => {
+    if (reduced) return { transform: [{ scaleY: peak * 0.7 }] };
+    const wave = Math.sin((pulse.get() + phase) * Math.PI * 2) * 0.5 + 0.5;
+    return { transform: [{ scaleY: 0.25 + (peak - 0.25) * wave }] };
+  });
+  return <Reanimated.View style={[styles.bar, { backgroundColor: color }, style]} />;
+}
+
+// « enregistre un vocal… » : un micro et une petite onde qui bouge, à la place des trois points.
+function RecordingContent({ pulse, palette }: { pulse: SharedValue<number>; palette: BubblePalette }) {
+  const styles = useStyles();
+  return (
+    <>
+      <Mic size={16} color={palette.text} strokeWidth={2.2} />
+      <View style={styles.bars}>
+        {BARS.map((peak, index) => (
+          <Bar key={index} index={index} peak={peak} pulse={pulse} color={palette.muted} />
+        ))}
+      </View>
+    </>
+  );
+}
+
 // « écrit… » dans la liste : une bulle du contact avec trois points qui s'allument tour à tour.
+// Pendant un vocal (recording), la même bulle montre un micro et une onde.
 // Elle apparaît et disparaît en fondu (180 ms), sans rien pousser d'autre.
-export function TypingBubble({ typing, palette, avatar }: { typing: boolean; palette: BubblePalette; avatar?: string | null }) {
+export function TypingBubble({
+  typing,
+  recording = false,
+  palette,
+  avatar,
+}: {
+  typing: boolean;
+  recording?: boolean;
+  palette: BubblePalette;
+  avatar?: string | null;
+}) {
   const styles = useStyles();
   const [shown, setShown] = useState(typing);
+  // Pendant le fondu de sortie, la bulle garde ce qu'elle montrait (pas de saut vers les points).
+  const [voice, setVoice] = useState(recording);
+  useEffect(() => {
+    if (typing) setVoice(recording);
+  }, [typing, recording]);
   const appear = useSharedValue(typing ? 1 : 0);
   const pulse = useSharedValue(0);
 
@@ -57,14 +105,16 @@ export function TypingBubble({ typing, palette, avatar }: { typing: boolean; pal
 
   if (!shown) return null;
   return (
-    <Reanimated.View accessibilityLabel={t('chat.ecrit')} style={[styles.row, rowStyle]}>
+    <Reanimated.View accessibilityLabel={voice ? t('chat.enregistreVocal') : t('chat.ecrit')} style={[styles.row, rowStyle]}>
       <View style={styles.avatarSlot}>
         <Avatar uri={avatar} size={28} />
       </View>
-      <View style={[styles.bubble, { backgroundColor: palette.background }]}>
-        {[0, 1, 2].map((index) => (
-          <Dot key={index} index={index} pulse={pulse} color={palette.muted} />
-        ))}
+      <View style={[styles.bubble, voice && styles.voiceBubble, { backgroundColor: palette.background }]}>
+        {voice ? (
+          <RecordingContent pulse={pulse} palette={palette} />
+        ) : (
+          [0, 1, 2].map((index) => <Dot key={index} index={index} pulse={pulse} color={palette.muted} />)
+        )}
       </View>
     </Reanimated.View>
   );
@@ -94,5 +144,19 @@ const useStyles = createStyles(() => ({
     width: DOT,
     height: DOT,
     borderRadius: DOT / 2,
+  },
+  voiceBubble: {
+    gap: 8,
+  },
+  bars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    height: BAR_HEIGHT,
+  },
+  bar: {
+    width: 3,
+    height: BAR_HEIGHT,
+    borderRadius: 1.5,
   },
 }));

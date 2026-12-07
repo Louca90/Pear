@@ -15,13 +15,13 @@ import { currentUser, registerInbox } from './tokens';
 export type ReceivedRequest = { id: string; at: number; content: PairRequestContent };
 
 // 'sent' : déposée ; 'limited' : trop de demandes, on réessaiera ; 'failed' : réseau ou serveur.
-export async function sendPairRequest(identity: Identity, name: string, contact: string): Promise<'sent' | 'limited' | 'failed'> {
+export async function sendPairRequest(identity: Identity, name: string, contact: string, reply = false): Promise<'sent' | 'limited' | 'failed'> {
   try {
     const user = await currentUser();
     const response = await fetch(wakeUrl().replace(/\/wake$/, '/pair-request'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${await getIdToken(user)}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ v: 1, inboxId: inboxIdFor(contact), sealed: sealPairRequest(identity, name, contact) }),
+      body: JSON.stringify({ v: 1, inboxId: inboxIdFor(contact), sealed: sealPairRequest(identity, name, contact, reply) }),
     });
     if (response.ok) return 'sent';
     if (response.status === 429 || response.status === 507) return 'limited';

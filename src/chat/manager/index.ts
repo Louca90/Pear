@@ -5,7 +5,7 @@ import { Identity } from '../../crypto/pairing';
 import { PeerStatus, RouteType } from '../../network/peer';
 import { Contact, loadContacts, loadOrCreateIdentity, saveContacts } from '../../storage';
 import { t } from '../../i18n';
-import { addMessage, blockKey, dropMessageFile, getExpiredMessages, getSpentOnce, markOnceOpened, deleteMessage, deleteRelayIncoming, editMessage, getMessage, getPendingRequests, getRelayIncoming, unblockKey, markConversationRead, Message, addScheduledMessage, getDueScheduled, releaseScheduled, setConversationSetting, setMessagePinned, setIncomingStatus, setReaction, setStatus, getUndelivered, getReadMessages, getOutboxEvents, getUpload } from '../database';
+import { addMessage, blockKey, dropMessageFile, getExpiredMessages, getSpentOnce, markOnceOpened, deleteMessage, deleteRelayIncoming, editMessage, getMessage, getPendingRequests, getRelayIncoming, unblockKey, markConversationRead, Message, addScheduledMessage, getDueScheduled, releaseScheduled, setConversationSetting, setMessagePinned, setIncomingStatus, setReaction, setStatus, getUndelivered, getReadMessages, getOutboxEvents, getUpload, getNotificationMessages } from '../database';
 import { latestReadId } from '../readCursor';
 import { clearMessageNotification, startSendingService, stopSendingService } from '../notifications';
 import { encodeMeta, MessageMeta, parseMeta } from '../meta';
@@ -55,6 +55,8 @@ const BACKGROUND_RECENT_MS = 10 * 60 * 1000;
 
 // Attente native : en arrière-plan, setTimeout ne tourne pas (voir backgroundSleep).
 const sleep = backgroundSleep;
+// Le cœur posé par « Liker » depuis la notification d'un message.
+const NOTIFICATION_LIKE = '❤️';
 
 class ChatManager extends ChatCore {
   reconcileNow = () => reconcile(this);
@@ -209,6 +211,15 @@ class ChatManager extends ChatCore {
     this.queueReadCursor(contact);
     await deliverNow(this, contact).catch((e) => log.warn('lecture', e));
     this.notify();
+  }
+
+  // « Liker » de la notification : le cœur part sur le dernier message reçu (sans le retirer s'il y est
+  // déjà), puis la conversation est marquée comme lue, comme avec l'ancien « Marquer comme lu ».
+  async likeFromNotification(contact: string) {
+    await this.ensurePrepared();
+    const last = [...getNotificationMessages(contact)].reverse().find((message) => message.mine === 0);
+    if (last && last.my_reaction !== NOTIFICATION_LIKE) this.react(contact, last.id, NOTIFICATION_LIKE);
+    await this.markReadFromNotification(contact);
   }
 
   // --- Suppression et blocage d'un contact ---
@@ -420,6 +431,21 @@ class ChatManager extends ChatCore {
       this.typingSentAt.delete(contact);
     }
     peer.send({ type: 'typing', state: typing ? 'start' : 'stop' });
+  }
+
+  isRecordingVoice(contact: string) {
+    return (this.recordingUntil.get(contact) ?? 0) > Date.now();
+  }
+
+  // « enregistre un vocal… » : comme « écrit… », par la connexion directe seulement. Pendant
+  // l'enregistrement, l'écran le renvoie toutes les 3 secondes ; un « arrêt » quand il s'achève.
+  // Une version plus ancienne lit « recording » comme un arrêt de frappe : rien ne s'affiche chez elle.
+  sendRecording(contact: string, recording: boolean) {
+    const peer = this.links.get(contact)?.peer;
+    if (!peer?.isOpen()) return;
+    // Le brouillon n'est plus en cours de frappe : son « écrit… » est remplacé.
+    this.typingSentAt.delete(contact);
+    peer.send({ type: 'typing', state: recording ? 'recording' : 'stop' });
   }
 
   // La conversation affichée à l'écran : ses messages comptent comme lus.

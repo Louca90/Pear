@@ -57,9 +57,12 @@ export function ChatHeader({ contactKey, name, onBack, onInfo, onCustomize, onSe
   // Connexion en cours avec ce contact : la petite poire en pointillés tourne à côté du nom.
   const connecting = !notes && chat.isOnline() && !chat.isContactOnline(contactKey) && status === 'connecting';
   const onlineNow = chat.isOnline() && chat.isContactOnline(contactKey);
-  const typingNow = chat.isTyping(contactKey);
+  const recordingNow = chat.isRecordingVoice(contactKey);
+  const typingNow = chat.isTyping(contactKey) || recordingNow;
   const subtitle = notes
     ? t('notes.sousTitre')
+    : recordingNow
+    ? t('chat.enregistreVocal')
     : chat.isTyping(contactKey)
     ? t('chat.ecrit')
     : !chat.isOnline()

@@ -187,15 +187,19 @@ function receiveEvent(core: ChatCore, contact: string, data: Payload) {
 // « écrit… » : sans nouvelle au bout de ce délai (connexion coupée…), l'indicateur s'éteint seul.
 const TYPING_TTL_MS = 6000;
 
-function receiveTyping(core: ChatCore, contact: string, typing: boolean) {
-  if (typing) {
-    core.typingUntil.set(contact, Date.now() + TYPING_TTL_MS);
+// « écrit… » et « enregistre un vocal… » s'excluent : le dernier état reçu remplace l'autre.
+function receiveTyping(core: ChatCore, contact: string, state: unknown) {
+  const active = state === 'start' ? core.typingUntil : state === 'recording' ? core.recordingUntil : null;
+  core.typingUntil.delete(contact);
+  core.recordingUntil.delete(contact);
+  if (active) {
+    active.set(contact, Date.now() + TYPING_TTL_MS);
     setTimeout(() => {
-      if ((core.typingUntil.get(contact) ?? 0) > Date.now()) return;
-      core.typingUntil.delete(contact);
+      if ((active.get(contact) ?? 0) > Date.now()) return;
+      active.delete(contact);
       core.notify();
     }, TYPING_TTL_MS + 50);
-  } else core.typingUntil.delete(contact);
+  }
   core.notify();
 }
 
@@ -222,6 +226,7 @@ function receiveText(core: ChatCore, contact: string, data: Payload): string | n
     meta: encodeMeta({ preview: sanitizeMeta(data.meta)?.preview }),
   });
   core.typingUntil.delete(contact);
+  core.recordingUntil.delete(contact);
   acknowledge(core, contact, { id: data.id });
   flush(core, contact);
   const message = getMessage(data.id, contact);
@@ -312,7 +317,7 @@ export function receive(core: ChatCore, contact: string, received: unknown) {
   } else if (data.type === 'read-upto-ack' && typeof data.id === 'string') {
     setSetting(`read_cursor_ack.${contact}`, data.id);
   } else if (data.type === 'typing') {
-    receiveTyping(core, contact, data.state === 'start');
+    receiveTyping(core, contact, data.state);
   } else if (data.type === 'token' && typeof data.token === 'string' && data.token.length <= 4096) {
     setContactToken(contact, data.token);
   } else if (data.type === 'repair') {
