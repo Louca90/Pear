@@ -6,7 +6,8 @@ import { log } from '../log';
 // vidéos prises puis abandonnées, enregistrements vocaux, fichiers choisis, copies d'export. Une fois
 // envoyés, ces fichiers ont déjà été chiffrés dans le stockage de Pear : au lancement, il ne reste
 // donc que des restes. pear-open : les copies déchiffrées des médias ouverts (lot 2.3).
-const TEMPORARY_DIRECTORIES = ['Camera', 'ImagePicker', 'DocumentPicker', 'Audio', 'VideoThumbnails', 'exports', 'pear-open'];
+// pear-native : les photos déchiffrées passées au code natif (raccourcis), normalement effacées aussitôt.
+const TEMPORARY_DIRECTORIES = ['Camera', 'ImagePicker', 'DocumentPicker', 'Audio', 'VideoThumbnails', 'exports', 'pear-open', 'pear-native'];
 // Fichiers de passage posés à la racine du cache : retouches (image et vidéo), journaux exportés, et les
 // miniatures vidéo en clair d'avant le lot 2.3.
 const TEMPORARY_FILES = /^(edited-.*\.(png|mp4)|pear-journal-.*\.txt|thumbnail-.*\.jpg)$/;

@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 
 import { addShareListener, setShareShortcuts, SharedMedia, takeSharedMedia } from '../../modules/pear-native';
 import { getContactProfile, getLastMessage } from '../chat/database';
-import { openMedia } from '../chat/media';
+import { nativeCopy } from '../chat/media';
 import { chat } from '../chat/manager';
 import { t } from '../i18n';
 import { log } from '../log';
@@ -54,17 +54,23 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
     const json = JSON.stringify(wanted);
     if (json === published.current) return;
     published.current = json;
+    // Les photos, chiffrées sur le disque, sont passées au code natif par une copie déchiffrée à part,
+    // effacée une fois les raccourcis faits.
+    const copies: { delete: () => void; exists: boolean }[] = [];
     Promise.all(
       wanted.map(async ({ key, name, photo }) => {
         // version : le fichier chiffré de la photo, nouveau à chaque photo reçue. Android garde l'icône
         // d'un raccourci en cache : une version différente lui fait refaire le raccourci.
         const version = `${photo ?? ''}|${name}`;
+        if (!photo) return { key, name, version };
         try {
-          // La photo, chiffrée sur le disque, est lue depuis sa copie déchiffrée.
-          const path = photo ? decodeURI((await openMedia(photo, { scope: 'app' })).replace(/^file:[/][/]/, '')) : undefined;
-          return { key, name, version, photo: path };
+          const copy = await nativeCopy(photo);
+          copies.push(copy);
+          return { key, name, version, photo: decodeURI(copy.uri.replace(/^file:[/][/]/, '')) };
         } catch (e) {
           log.warn('photo du raccourci', e);
+          // Sans photo : pas de champ « photo » du tout (un champ vide faisait refuser toute la liste par
+          // le code natif, et les raccourcis n'étaient jamais mis à jour).
           return { key, name, version };
         }
       }),
@@ -73,6 +79,15 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
       .catch((e) => {
         published.current = null;
         log.warn('raccourcis de partage', e);
+      })
+      .finally(() => {
+        for (const copy of copies) {
+          try {
+            if (copy.exists) copy.delete();
+          } catch (e) {
+            log.warn('photo du raccourci', e);
+          }
+        }
       });
   }, []);
   useEffect(() => {
@@ -94,8 +109,6 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
       state.remove();
     };
   }, [ready, check]);
-
-  if (!shared) return null;
 
   const sendTo = async (items: SharedMedia[], keys: string[]) => {
     try {
@@ -126,6 +139,10 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
     }
   };
   sendRef.current = sendTo;
+  // Après sendRef : un partage vers un contact choisi dans le menu Partager (raccourci) part sans sélecteur,
+  // donc sans que shared soit rempli. Placé avant, ce retour laissait sendRef vide : l'app s'ouvrait et
+  // rien ne partait.
+  if (!shared) return null;
   const send = (keys: string[]) => {
     const items = shared;
     setShared(null);

@@ -120,6 +120,15 @@ export function Composer({
     paddingBottom: spacing.sm + (keyboard.state.get() === KeyboardState.OPEN ? Math.max(0, bottom - keyboard.height.get()) : bottom),
   }));
 
+  // Hauteur du champ, lue sur Android à chaque changement de son contenu (retour à la ligne, envoi). La
+  // saisie n'étant pas contrôlée, le vider (envoi) ne refaisait pas la mise en page : le champ restait à
+  // sa grande taille. Une hauteur explicite la refait à chaque fois.
+  const [inputHeight, setInputHeight] = useState<number | null>(null);
+  // Le fond du champ se replie en douceur quand il rapetisse (envoi d'un long message) ; quand il grandit,
+  // le fond du champ lui-même suit tout de suite.
+  const fold = useSharedValue(0);
+  const foldStyle = useAnimatedStyle(() => ({ height: fold.get() }));
+
   const mode = useMemo(
     () => (editing ? { kind: 'edit' as const, message: editing } : replyingTo ? { kind: 'reply' as const, message: replyingTo } : null),
     [editing, replyingTo],
@@ -136,7 +145,14 @@ export function Composer({
         {(
           <Reanimated.View style={[styles.field, fieldStyle]} pointerEvents={voice.phase === 'idle' ? 'auto' : 'none'}>
             <AttachButton open={attachOpen} onToggle={onToggleAttach} />
-            <View style={styles.inputBox}>
+            <View
+              style={styles.inputBox}
+              onLayout={({ nativeEvent: { layout } }) => {
+                const previous = fold.get();
+                fold.set(previous > layout.height ? withTiming(layout.height, { duration: 220, easing: EASE }) : layout.height);
+              }}
+            >
+            <Reanimated.View pointerEvents="none" style={[styles.inputFold, foldStyle]} />
             <TextInput
               key={inputKey}
               ref={input}
@@ -144,7 +160,8 @@ export function Composer({
                 const tag = findNodeHandle(input.current);
                 if (tag) setIncognitoKeyboard(tag).catch(() => {});
               }}
-              style={styles.input}
+              style={[styles.input, inputHeight !== null && { height: inputHeight }]}
+              onContentSizeChange={({ nativeEvent: { contentSize } }) => setInputHeight(Math.min(INPUT_MAX_HEIGHT, Math.ceil(contentSize.height)))}
               defaultValue={initialDraft}
               onChangeText={onChangeDraft}
               placeholder={t('chat.champMessage')}
@@ -206,6 +223,9 @@ export function Composer({
     </View>
   );
 }
+
+// Au-delà, le champ défile.
+const INPUT_MAX_HEIGHT = 120;
 
 const useLocalStyles = createStyles((colors) => ({
   composerArea: {
@@ -281,9 +301,17 @@ const useLocalStyles = createStyles((colors) => ({
     paddingLeft: spacing.md,
     paddingRight: 4,
   },
+  inputFold: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 22,
+    backgroundColor: colors.surface,
+  },
   input: {
     flex: 1,
-    maxHeight: 120,
+    maxHeight: INPUT_MAX_HEIGHT,
     paddingVertical: 11,
     fontSize: 16,
     color: colors.text,

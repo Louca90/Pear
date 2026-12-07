@@ -244,7 +244,9 @@ class PearNativeModule : Module() {
     // Les raccourcis « long-lived » restent en cache chez Android (menu Partager de Samsung) même retirés
     // de la liste : ceux d'un contact supprimé sont effacés du cache, et ceux dont la photo ou le nom a
     // changé (version différente) aussi, avant d'être republiés, sinon l'ancienne icône restait.
-    AsyncFunction("setShareShortcuts") { contacts: List<Map<String, String>> ->
+    // Valeurs lues comme Any? : un champ absent ou vide (contact sans photo) ne fait plus refuser toute la liste.
+    AsyncFunction("setShareShortcuts") { rawContacts: List<Map<String, Any?>> ->
+      val contacts = rawContacts.map { contact -> contact.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap() }
       val context = appContext.reactContext ?: return@AsyncFunction
       val launch = Intent(context, Class.forName(context.packageName + ".MainActivity")).setAction(Intent.ACTION_VIEW)
       val wanted = contacts.take(4)

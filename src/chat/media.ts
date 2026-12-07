@@ -369,7 +369,9 @@ export function openMedia(uri: string, options: { mime?: string | null; scope?: 
     entry.promise = (async () => {
       if (!isSealedFile(new File(uri))) return uri;
       const destination = new File(openedDirectory(), name);
-      if (!destination.exists) {
+      // Le dossier peut être vidé pendant l'écriture (nettoyage au lancement, passage en arrière-plan) : le
+      // fichier en cours disparaissait (« NoSuchFileException »). Une seconde fois, le dossier est recréé.
+      for (let attempt = 0; !destination.exists; attempt += 1) {
         // Écrit à côté puis renommé : une copie à moitié écrite n'est jamais lue.
         const part = new File(openedDirectory(), `${name}.${to_base64(randombytes_buf(6))}.part`);
         try {
@@ -377,7 +379,7 @@ export function openMedia(uri: string, options: { mime?: string | null; scope?: 
           await part.move(destination, { overwrite: true });
         } catch (e) {
           if (part.exists) part.delete();
-          throw e;
+          if (attempt > 0) throw e;
         }
       }
       return destination.uri;
@@ -515,6 +517,17 @@ export async function exportCopy(uri: string, name: string): Promise<string> {
   if (keyIdOf(uri) && isSealedFile(new File(uri))) await decryptTo(uri, copy);
   else await new File(uri).copy(copy, { overwrite: true });
   return copy.uri;
+}
+
+// Copie déchiffrée pour le code natif (photo d'un raccourci de partage), hors de pear-open : ce dossier est
+// vidé en passant en arrière-plan, au moment même où les raccourcis sont republiés. L'appelant l'efface.
+export async function nativeCopy(uri: string): Promise<File> {
+  const directory = new Directory(Paths.cache, 'pear-native');
+  directory.create({ idempotent: true, intermediates: true });
+  const copy = new File(directory, `${to_base64(randombytes_buf(9))}.img`);
+  if (keyIdOf(uri) && isSealedFile(new File(uri))) await decryptTo(uri, copy);
+  else await new File(uri).copy(copy, { overwrite: true });
+  return copy;
 }
 
 // Copie le média dans la galerie du téléphone, seulement quand on le demande.

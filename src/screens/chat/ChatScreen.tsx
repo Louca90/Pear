@@ -214,12 +214,45 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   // Ouverture d'une conversation, dans le journal (sans contenu) : le temps du premier rendu et celui jusqu'à
   // la première image affichée, pour comprendre un gel signalé.
   const [openedAt] = useState(Date.now);
+  // Les bulles sont dessinées une image après le reste : la page (en-tête, saisie) commence à glisser tout
+  // de suite, au lieu d'attendre qu'elles soient toutes prêtes (le gel au toucher d'un contact).
+  const [bubblesShown, setBubblesShown] = useState(!!preview);
+  const shellTime = useRef(0);
   useLayoutEffect(() => {
-    const rendered = Date.now() - openedAt;
-    const count = messages.length;
-    const frame = requestAnimationFrame(() => log.info('conversation', `ouverte : rendu ${rendered} ms, affichée ${Date.now() - openedAt} ms (${count} messages)`));
+    shellTime.current = Date.now() - openedAt;
+    const frame = requestAnimationFrame(() => setBubblesShown(true));
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seulement à l'ouverture
+  }, []);
+  useLayoutEffect(() => {
+    if (!bubblesShown || preview) return;
+    const bubbles = Date.now() - openedAt;
+    const count = messages.length;
+    const frame = requestAnimationFrame(() =>
+      log.info('conversation', `ouverte : page ${shellTime.current} ms, bulles ${bubbles} ms, affichée ${Date.now() - openedAt} ms (${count} messages)`),
+    );
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seulement à l'ouverture
+  }, [bubblesShown]);
+  // Blocages pendant qu'une conversation est ouverte, dans le journal (sans contenu) : un minuteur qui
+  // devrait battre toutes les 100 ms et arrive bien plus tard, c'est que l'app était occupée ailleurs (la
+  // saisie et le clavier attendent alors). Au plus une ligne toutes les 10 s, avec le pire retard vu.
+  useEffect(() => {
+    let last = Date.now();
+    let worst = 0;
+    let loggedAt = 0;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const late = now - last - STALL_TICK_MS;
+      last = now;
+      if (AppState.currentState !== 'active' || late < STALL_LOG_MS) return;
+      worst = Math.max(worst, late);
+      if (now - loggedAt < 10_000) return;
+      loggedAt = now;
+      log.info('conversation', `app occupée ${worst} ms`);
+      worst = 0;
+    }, STALL_TICK_MS);
+    return () => clearInterval(timer);
   }, []);
   const loadOlder = () => {
     if (messages.length >= limit) setLimit((value) => value + MESSAGE_PAGE_SIZE);
@@ -768,7 +801,9 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
                       : t('ephemere.relacherActiver', { duree: ephemeralLabel(chat.getNextEphemeral(contactKey)) })
               }
             /> : null}>
-          {messages.length === 0 ? (
+          {!bubblesShown ? (
+            <View style={styles.flex} />
+          ) : messages.length === 0 ? (
             <View style={styles.empty}>
               <Pear height={56} color={colors.textMuted} state="resting" />
               <Text style={styles.emptyText}>{isSelf(contactKey) ? t('notes.vide') : t('chat.vide')}</Text>
@@ -994,6 +1029,10 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
     </Screen>
   );
 }
+
+// Détection des blocages (voir plus haut) : battement attendu, et retard à partir duquel il est noté.
+const STALL_TICK_MS = 100;
+const STALL_LOG_MS = 120;
 
 // Ce que l'écran a besoin de savoir du brouillon : s'il a du texte, et son premier lien (aperçu).
 function shapeOf(text: string): { filled: boolean; link: string | null } {
