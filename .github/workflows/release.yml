@@ -1,6 +1,7 @@
 # Publier Pear sans le PC : compile l'APK, le signe, publie la release signée et prévient les téléphones.
 # Lancement : Actions → « Publier Pear » → Run workflow, avec la version d'app.json (bump et section du
-# CHANGELOG commités avant, comme pour scripts/release.mjs). Seul un compte qui a l'accès en écriture au
+# CHANGELOG commités avant, comme pour scripts/release.mjs). Cocher « test » pour une version du programme
+# testeur (équivalent de `release.mjs publish --test`). Seul un compte qui a l'accès en écriture au
 # dépôt peut le lancer ; il ne se lance jamais tout seul (ni push, ni pull request).
 # Les dépendances (Gradle, node_modules) et le C++ déjà compilé (ccache) sont gardés en cache entre deux
 # publications : seule la première après un changement de dépendances est longue.
@@ -23,6 +24,10 @@ on:
         description: 'Publier la release et prévenir les téléphones (décocher : compiler seulement, pour tester ou remplir les caches)'
         type: boolean
         default: true
+      test:
+        description: 'Version de test (programme testeur) : pré-version GitHub, jamais « latest », jamais bloquante, sans notification'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -173,9 +178,14 @@ jobs:
         if: inputs.publier
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$VERSION" "pear-$VERSION.apk" --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "Pear $VERSION" --notes-file body.md --latest
+          TEST: ${{ inputs.test }}
+        run: |
+          # Version de test : pré-version, jamais « latest » (les téléphones hors programme testeur ne la voient pas).
+          if [ "$TEST" = "true" ]; then KIND="--prerelease --latest=false"; else KIND="--latest"; fi
+          gh release create "v$VERSION" "pear-$VERSION.apk" --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "Pear $VERSION" --notes-file body.md $KIND
+      # Pas pour une version de test : le topic « updates » prévient tous les téléphones, testeurs ou non.
       - name: Notification aux téléphones
-        if: inputs.publier
+        if: inputs.publier && !inputs.test
         env:
           ANNOUNCE_SECRET: ${{ secrets.ANNOUNCE_SECRET }}
         run: |

@@ -195,6 +195,8 @@ async function publish() {
     body: readFileSync(apk),
   });
   console.log(`Publiée : ${release.html_url}`);
+  // Le topic « updates » prévient tous les téléphones : pas d'annonce pour une version de test.
+  if (testRelease) return;
   await announce(version, versionCode).catch((e) => console.log(`Annonce impossible : ${e.message}`));
 }
 

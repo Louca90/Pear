@@ -39,6 +39,17 @@ L'app affiche la section « Résumé » (jusqu'au titre suivant) et un lien vers
 5. Commiter `src/update/release-notes.json` s'il a changé.
 6. `node scripts/release.mjs publish` : crée le tag, pousse, crée la release GitHub avec la description et envoie l'APK. Le token vient du gestionnaire d'identifiants de git ; il n'est jamais écrit ni affiché. Ensuite il appelle `/api/announce` (secret `ANNOUNCE_SECRET`, à définir sur Vercel et dans l'environnement de Louca) : notification « Pear X.Y est disponible » aux téléphones abonnés au topic FCM `updates`. Sans la variable, la release part quand même, sans annonce.
 
+## Sans le PC (GitHub Actions)
+
+Le workflow « Publier Pear » (`.github/workflows/release.yml`) remplace les étapes 4 à 6 : il compile, signe, publie et prévient les téléphones depuis les machines de GitHub. Les clés sont dans les secrets du dépôt (`PEAR_SECRETS`, `ANNOUNCE_SECRET`), jamais dans le dépôt.
+
+1. Sur `main` : `bump`, section du CHANGELOG (avec `### Résumé`), commit, push (étapes 1 à 3, possibles depuis n'importe où).
+2. Actions → « Publier Pear » → Run workflow, avec la version d'`app.json` :
+   - `publier` décoché : compile seulement, l'APK signé est joint au run (3 jours), pour le tester avant de publier ;
+   - `test` coché : pré-version pour le programme testeur, sans notification ;
+   - par défaut : release stable + notification.
+3. Compter environ 15 minutes (plus après un changement de dépendances). Les notes embarquées sont commitées par le bot.
+
 ## Version de test (programme testeur)
 
 Les testeurs (Profil → Mises à jour → « Programme testeur ») reçoivent aussi les pré-versions. Pour en publier une : mêmes étapes que ci-dessus (même format, même signature, `versionCode` croissant), mais `node scripts/release.mjs publish --test`, qui crée une **pré-version** GitHub (jamais « latest », jamais bloquante).
