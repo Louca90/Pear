@@ -37,10 +37,10 @@ describe('liste des conversations', () => {
 
 describe('glissement et anneau', () => {
   it('décide de l’action au seuil de 72 points', () => {
-    expect(swipeOutcome(71, true)).toBeNull();
-    expect(swipeOutcome(72, false)).toBe('pin');
-    expect(swipeOutcome(-72, true)).toBe('read');
-    expect(swipeOutcome(-100, false)).toBeNull();
+    expect(swipeOutcome(71)).toBeNull();
+    expect(swipeOutcome(72)).toBe('pin');
+    // Vers la gauche : rien sur la ligne, c'est le glissé vers l'onglet suivant.
+    expect(swipeOutcome(-100)).toBeNull();
   });
 
   it('décale chaque anneau de 40 ms, sans dépasser un plafond', () => {

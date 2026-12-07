@@ -138,7 +138,7 @@ export function ConversationActions({ rect, row, actions, blurTarget, onClose }:
           <Reanimated.View
             style={[
               styles.menu,
-              { top: menuTop - origin.y, left: card.x - origin.x, transformOrigin: below ? 'left top' : 'left bottom' },
+              { top: menuTop - origin.y, left: card.x - origin.x, maxWidth: card.width, transformOrigin: below ? 'left top' : 'left bottom' },
               menuStyle,
             ]}
           >
@@ -151,7 +151,9 @@ export function ConversationActions({ rect, row, actions, blurTarget, onClose }:
                   ) : (
                     <Icon size={20} color={danger ? colors.danger : colors.text} strokeWidth={1.8} />
                   )}
-                  <Text style={[styles.label, danger && styles.danger]}>{label}</Text>
+                  <Text numberOfLines={1} style={[styles.label, danger && styles.danger]}>
+                    {label}
+                  </Text>
                 </Pressable>
               </ActionItem>
             ))}
@@ -197,7 +199,8 @@ const useStyles = createStyles((colors) => ({
   },
   menu: {
     position: 'absolute',
-    width: MENU_WIDTH,
+    // Au moins la largeur prévue, plus si le texte (police agrandie, langue) le demande, sans dépasser la carte.
+    minWidth: MENU_WIDTH,
     padding: MENU_PADDING,
     borderRadius: CARD_RADIUS,
     backgroundColor: colors.elevated,
@@ -214,6 +217,7 @@ const useStyles = createStyles((colors) => ({
     borderRadius: 14,
   },
   label: {
+    flexShrink: 1,
     fontSize: 15,
     fontWeight: '500',
     color: colors.text,

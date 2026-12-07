@@ -412,7 +412,7 @@ export function HomeScreen({ contacts, onAdd, onOpen, onRequests, onQr }: Props)
                 <ConversationRow item={item} now={now} index={index} arriving={false} />
               </RowPressable>
             ) : (
-              <SwipeRow pinned={item.pinned} canMarkRead={item.unread > 0} onPin={() => togglePin(item)} onMarkRead={() => markRead(item)}>
+              <SwipeRow pinned={item.pinned} onPin={() => togglePin(item)}>
                 <RowPressable onPress={() => onOpen(item.contact)} onLongPress={() => select(item)} holdMs={420} style={styles.row}>
                   <ConversationRow item={item} now={now} index={index} arriving={arriving.current} />
                 </RowPressable>

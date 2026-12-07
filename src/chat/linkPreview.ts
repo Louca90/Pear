@@ -4,7 +4,7 @@ import { randombytes_buf, to_hex } from 'react-native-libsodium';
 
 import { log } from '../log';
 import { getSetting, setSetting } from './database';
-import { firstLink, parsePreview } from './linkPreviewParse';
+import { parsePreview } from './linkPreviewParse';
 import type { LinkPreview } from './meta';
 import { smallJpeg } from './thumb';
 
@@ -82,15 +82,17 @@ export type DraftPreview = { url: string; preview: LinkPreview | null; loading: 
 
 // L'aperçu du premier lien du brouillon. dismiss le retire (croix) : ce lien-là ne sera plus proposé
 // dans ce brouillon.
-export function useDraftPreview(draft: string, active: boolean): { current: DraftPreview | null; dismiss: () => void } {
+// link : le premier lien du brouillon (null sans lien, ou pendant la modification d'un message) ; empty : le
+// brouillon est vide (les aperçus fermés peuvent revenir).
+export function useDraftPreview(link: string | null, empty: boolean): { current: DraftPreview | null; dismiss: () => void } {
   const [state, setState] = useState<DraftPreview | null>(null);
   const dismissed = useRef(new Set<string>());
   const cache = useRef(new Map<string, LinkPreview | null>());
-  const url = active ? firstLink(draft) : null;
+  const url = link;
 
   useEffect(() => {
-    if (!draft) dismissed.current.clear();
-  }, [draft]);
+    if (empty) dismissed.current.clear();
+  }, [empty]);
 
   useEffect(() => {
     if (!url || dismissed.current.has(url) || !linkPreviewsEnabled()) {

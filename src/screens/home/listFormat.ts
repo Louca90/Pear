@@ -52,11 +52,9 @@ export function matchesSearch(name: string, query: string): boolean {
 // Glissement d'une ligne : au-delà du seuil, vers la droite on épingle, vers la gauche on marque comme lu.
 export const SWIPE_THRESHOLD = 72;
 
-export function swipeOutcome(dx: number, canMarkRead: boolean): 'pin' | 'read' | null {
+export function swipeOutcome(dx: number): 'pin' | null {
   'worklet';
-  if (dx >= SWIPE_THRESHOLD) return 'pin';
-  if (dx <= -SWIPE_THRESHOLD && canMarkRead) return 'read';
-  return null;
+  return dx >= SWIPE_THRESHOLD ? 'pin' : null;
 }
 
 // Décalage du tracé d'anneau d'une ligne à la suivante (ms), plafonné pour les longues listes.

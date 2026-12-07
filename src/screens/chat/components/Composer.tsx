@@ -22,7 +22,13 @@ import { t } from '../../../i18n';
 
 type Props = {
   name: string;
-  draft: string;
+  // La saisie n'est pas contrôlée : le champ garde son texte, chaque lettre ne repasse pas par le JS (un champ
+  // contrôlé faisait ramer le clavier Samsung, et l'effacement en restant appuyé). initialDraft : le texte
+  // au montage du champ ; inputKey change pour y mettre un autre texte (modifier un message). filled : il y a
+  // du texte (Envoyer à la place du micro).
+  initialDraft: string;
+  inputKey: number;
+  filled: boolean;
   onChangeDraft: (text: string) => void;
   replyingTo: Message | null;
   editing: Message | null;
@@ -55,7 +61,9 @@ type Props = {
 // La barre du bas : réponse ou modification en cours, pièce jointe, saisie, envoi et vocal.
 export function Composer({
   name,
-  draft,
+  initialDraft,
+  inputKey,
+  filled,
   onChangeDraft,
   replyingTo,
   editing,
@@ -127,13 +135,14 @@ export function Composer({
             <AttachButton open={attachOpen} onToggle={onToggleAttach} />
             <View style={styles.inputBox}>
             <TextInput
+              key={inputKey}
               ref={input}
               onLayout={() => {
                 const tag = findNodeHandle(input.current);
                 if (tag) setIncognitoKeyboard(tag).catch(() => {});
               }}
               style={styles.input}
-              value={draft}
+              defaultValue={initialDraft}
               onChangeText={onChangeDraft}
               placeholder={t('chat.champMessage')}
               placeholderTextColor={colors.textMuted}
@@ -155,17 +164,17 @@ export function Composer({
               <RecordingRow voice={voice} />
             </View>
           </>
-        ) : (draft.trim() || editing) ? (
+        ) : (filled || editing) ? (
           <IconButton
             onPress={() => {
               setSent((count) => count + 1);
               onSend();
             }}
             onLongPress={editing ? undefined : onSchedule}
-            disabled={!draft.trim()}
+            disabled={!filled}
             label={editing ? t('commun.enregistrer') : t('chat.envoyer')}
             hitSlop={0}
-            style={[styles.send, !draft.trim() && styles.sendDisabled]}
+            style={[styles.send, !filled && styles.sendDisabled]}
           >
             {editing ? <Check size={20} color={colors.onSignature} strokeWidth={2} /> : <SendIcon size={20} color={colors.onSignature} strokeWidth={2} play={sent} />}
           </IconButton>

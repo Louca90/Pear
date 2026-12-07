@@ -31,6 +31,7 @@ import { LocationSheet, ShareChoice } from './components/LocationSheet';
 import { DraftPreviewCard } from './components/LinkPreview';
 import { StickerSheet } from './components/StickerSheet';
 import { useDraftPreview } from '../../chat/linkPreview';
+import { firstLink } from '../../chat/linkPreviewParse';
 import { isSelf, SELF } from '../../chat/self';
 import { EPHEMERAL_CHOICES } from '../../chat/ephemeral';
 import { useEphemeralPull } from './hooks/useEphemeralPull';
@@ -81,7 +82,18 @@ export type ChatIntent = 'search' | 'location' | 'ephemeral';
 export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustomize, preview, jump, intent, onNotifications, onMedia, onCamera }: Props) {
   const styles = useStyles();
   const colors = useColors();
-  const [draft, setDraft] = useState(() => getDraft(contactKey));
+  // Le texte de la saisie vit dans le champ (non contrôlé, voir Composer) et ici dans une ref : taper une
+  // lettre ne redessine plus la conversation. Seuls « il y a du texte » et le lien à prévisualiser sont un
+  // état, mis à jour quand ils changent.
+  const draftText = useRef<string>('');
+  const [initialDraft] = useState(() => {
+    draftText.current = getDraft(contactKey);
+    return draftText.current;
+  });
+  const [draftShape, setDraftShape] = useState(() => shapeOf(initialDraft));
+  // Change pour remonter le champ avec un autre texte (modifier un message).
+  const [inputKey, setInputKey] = useState(0);
+  const [inputText, setInputText] = useState(initialDraft);
   // Un vocal s'enregistre : le contact voit « enregistre un vocal… », renvoyé toutes les 3 secondes
   // (il s'éteint seul au bout de 6), puis un arrêt à la fin, en quittant ou à la mise en arrière-plan.
   const [recordingVoice, setRecordingVoice] = useState(false);
@@ -119,27 +131,47 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
     pendingDraft.current = null;
     saveDraft(pending.contact, pending.text);
   }, []);
-  useEffect(() => {
-    if (editing) return;
-    pendingDraft.current = { contact: contactKey, text: draft };
-    if (!draft) {
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // save : faux au début d'une modification (le texte du message n'est pas un brouillon).
+  const takeDraft = (text: string, save = !editing) => {
+    draftText.current = text;
+    const next = shapeOf(text);
+    setDraftShape((current) => (current.filled === next.filled && current.link === next.link ? current : next));
+    if (!save) return;
+    pendingDraft.current = { contact: contactKey, text };
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    draftTimer.current = text ? setTimeout(flushDraft, DRAFT_SAVE_MS) : null;
+    if (!text) flushDraft();
+  };
+  // Le texte change sans la frappe (envoi, modification) : vidé dans le champ, ou champ remonté avec le texte.
+  const replaceDraft = (text: string, save = !editing) => {
+    if (text) {
+      setInputText(text);
+      setInputKey((key) => key + 1);
+    } else input.current?.clear();
+    takeDraft(text, save);
+  };
+  useEffect(
+    () => () => {
+      if (draftTimer.current) clearTimeout(draftTimer.current);
       flushDraft();
-      return;
-    }
-    const timer = setTimeout(flushDraft, DRAFT_SAVE_MS);
-    return () => clearTimeout(timer);
-  }, [contactKey, draft, editing, flushDraft]);
-  useEffect(() => () => flushDraft(), [contactKey, flushDraft]);
+    },
+    [contactKey, flushDraft],
+  );
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => next !== 'active' && flushDraft());
     return () => subscription.remove();
   }, [flushDraft]);
   // Aperçu du lien en cours de saisie (lot 4.3) : pas pendant la modification d'un message.
-  const draftPreview = useDraftPreview(draft, !editing);
+  const draftPreview = useDraftPreview(editing ? null : draftShape.link, !draftShape.filled);
   const blurTarget = useRef<ViewRef>(null);
   const root = useRef<ViewRef>(null);
   const listArea = useRef<ViewRef>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
+  // Champ remonté avec le texte d'un message à modifier : le clavier revient dessus.
+  useEffect(() => {
+    if (inputKey > 0) input.current?.focus();
+  }, [inputKey]);
   const list = useRef<FlatList<Message>>(null);
   const [pulsing, setPulsing] = useState<{ id: string; token: number } | null>(null);
   const keyboardOpen = useKeyboardOpen();
@@ -312,7 +344,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   };
 
   const send = () => {
-    const text = draft.trim();
+    const text = draftText.current.trim();
     if (!text) return;
     if (editing) {
       chat.edit(contactKey, editing.id, text);
@@ -324,7 +356,8 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
       setReplyingTo(null);
       scroll.followSent();
     }
-    setDraft('');
+    // Fin d'une modification : le brouillon vide est enregistré (comme avant).
+    replaceDraft('', true);
     chat.sendTyping(contactKey, false);
   };
 
@@ -415,7 +448,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   };
 
   const startReply = (message: Message) => {
-    if (editing) setDraft('');
+    if (editing) replaceDraft('', true);
     setEditing(null);
     setReplyingTo(message);
     focusComposer();
@@ -433,11 +466,11 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   };
 
   const schedule = (time: number) => {
-    const text = draft.trim();
+    const text = draftText.current.trim();
     if (!text) return;
     chat.schedule(contactKey, text, time, replyingTo?.id ?? null);
     setReplyingTo(null);
-    setDraft('');
+    replaceDraft('');
     chat.sendTyping(contactKey, false);
     setToast({ text: t('programme.programmeToast', { quand: scheduleLabel(time) }), token: Date.now() });
   };
@@ -468,7 +501,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
             onPress: () => {
               setReplyingTo(null);
               setEditing(message);
-              setDraft(message.text);
+              replaceDraft(message.text, false);
               focusComposer();
             },
           },
@@ -487,7 +520,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   ];
 
   const cancelComposerMode = () => {
-    if (editing) setDraft('');
+    if (editing) replaceDraft('', true);
     setEditing(null);
     setReplyingTo(null);
   };
@@ -832,9 +865,11 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
             {draftPreview.current && <DraftPreviewCard key={draftPreview.current.url} draft={draftPreview.current} onDismiss={draftPreview.dismiss} />}
             <Composer
               name={name}
-              draft={draft}
+              initialDraft={inputText}
+              inputKey={inputKey}
+              filled={draftShape.filled}
               onChangeDraft={(text) => {
-                setDraft(text);
+                takeDraft(text);
                 chat.sendTyping(contactKey, text.trim().length > 0);
               }}
               replyingTo={replyingTo}
@@ -842,7 +877,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
               onCancelMode={cancelComposerMode}
               onJump={(id) => jumpTo(id)}
               onSend={send}
-              onSchedule={() => draft.trim() && setScheduling(true)}
+              onSchedule={() => draftShape.filled && setScheduling(true)}
               input={input}
               keyboardHeight={keyboard.height}
               attachOpen={attachOpen}
@@ -933,6 +968,11 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
       {galleryOpen && <MediaPicker onPick={sendFromGallery} onClose={() => setGalleryOpen(false)} allowOnce={!isSelf(contactKey)} initialOnce={galleryOpen === 'once'} />}
     </Screen>
   );
+}
+
+// Ce que l'écran a besoin de savoir du brouillon : s'il a du texte, et son premier lien (aperçu).
+function shapeOf(text: string): { filled: boolean; link: string | null } {
+  return { filled: text.trim().length > 0, link: firstLink(text) };
 }
 
 // Le brouillon est écrit en base après ce délai sans frappe (voir pendingDraft).
