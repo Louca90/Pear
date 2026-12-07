@@ -1,7 +1,7 @@
 {
-  "version": "1.10.4",
-  "versionCode": 19,
-  "summary": "- Le clavier s'ouvre de nouveau en douceur dans une conversation.\n- Une conversation s'ouvre plus vite.",
+  "version": "1.10.5",
+  "versionCode": 20,
+  "summary": "- Partager une photo depuis la galerie vers un contact proposé par Pear l'envoie vraiment.\n- Les contacts proposés dans le menu Partager sont à jour : bonnes photos, plus de contacts supprimés.\n- La barre de saisie reprend sa taille normale, en douceur, après l'envoi d'un long message.\n- Une conversation commence à s'ouvrir dès qu'on la touche.",
   "pages": {
     "1.6.0": [
       {
