@@ -10,7 +10,7 @@ import { haptics } from '../../haptics';
 import * as Sharing from 'expo-sharing';
 import { Ban, Bell, Copy, Download, Forward, Images, MapPin, Palette, Pencil, Pin, PinOff, Reply, Search, Send, Timer, Trash2, UserRound } from 'lucide-react-native';
 
-import { deleteMessages, getContactProfile, getContactRows, getConversationSettings, getMutedKinds, getDraft, getMessagePosition, getMessages, getPeerState, getPinnedMessages, isBlocked, Message, setDraft as saveDraft } from '../../chat/database';
+import { deleteMessages, getContactProfile, getContactRows, getConversationSettings, getMutedKinds, getDraft, getMessagePosition, getMessages, getMessageTimeAt, getNewerMessageTime, getPeerState, getPinnedMessages, isBlocked, Message, setDraft as saveDraft } from '../../chat/database';
 import { formatSize, MAX_FILE_BYTES } from '../../chat/files';
 import { exportCopy, openMedia, retainOpenedMedia, saveToGallery, useMediaUri, videoThumbnail } from '../../chat/media';
 import { ALBUM_MAX, albumAt, GroupPosition, groupPosition } from '../../chat/grouping';
@@ -38,7 +38,7 @@ import { PullPear, PullView } from '../../components/pull';
 import { Composer } from './components/Composer';
 import { AttachScrim } from './components/AttachMenu';
 import { ComposerFade } from './components/ComposerFade';
-import { MediaViewer, Viewing } from './components/MediaViewer';
+import { browsable, MediaViewer, Viewing } from './components/MediaViewer';
 import { Bubble, markMessagesShown } from './components/MessageBubble';
 import { canFold, MessageSelection, metaRoomFor, selectionLayout } from './components/MessageSelection';
 import { NewMessagesButton } from './components/NewMessagesButton';
@@ -138,9 +138,22 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   // Relu seulement quand le moteur signale un changement, pas à chaque rafraîchissement de l'écran.
   // Pagination : 40 messages à l'ouverture, 40 de plus à chaque approche du haut.
   const [limit, setLimit] = useState(MESSAGE_PAGE_SIZE);
-  const messages = useMemo(() => getMessages(contactKey, limit), [contactKey, version, limit]);
+  // Saut vers un vieux message (épinglé, citation, recherche) : seule une fenêtre autour de lui est
+  // chargée, jusqu'à cette date ; on la prolonge vers le bas en redescendant. null : les derniers messages.
+  const [until, setUntil] = useState<number | null>(null);
+  const messages = useMemo(() => getMessages(contactKey, limit, until), [contactKey, version, limit, until]);
   const loadOlder = () => {
     if (messages.length >= limit) setLimit((value) => value + MESSAGE_PAGE_SIZE);
+  };
+  const loadNewer = () => {
+    if (until === null) return;
+    const next = getNewerMessageTime(contactKey, until, MESSAGE_PAGE_SIZE);
+    setLimit((value) => value + MESSAGE_PAGE_SIZE);
+    setUntil(next);
+  };
+  const resetWindow = () => {
+    setUntil(null);
+    setLimit(MESSAGE_PAGE_SIZE);
   };
   // Un message à rejoindre qui n'était pas encore chargé : on charge jusqu'à lui, puis on y va.
   const [pendingJump, setPendingJump] = useState<string | null>(null);
@@ -154,11 +167,14 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   if (openedWith.current !== contactKey) {
     openedWith.current = contactKey;
     markMessagesShown(messages.map(({ id }) => id));
+  } else if (until !== null) {
+    // Fenêtre autour d'un vieux message : rien n'y fait d'entrée, pas même en redescendant.
+    markMessagesShown(messages.map(({ id }) => id));
   } else {
     markMessagesShown(messages.filter(({ created_at }) => created_at <= newestShown.current).map(({ id }) => id));
   }
   newestShown.current = Math.max(newestShown.current, messages[0]?.created_at ?? 0);
-  const scroll = useChatScroll(list, messages, preview);
+  const scroll = useChatScroll(list, messages, preview, { active: until !== null, reset: resetWindow });
 
   // Date collante (lot 3.4) : pendant qu'on fait défiler, le jour des messages du haut de l'écran.
   // Effacée 800 ms après l'arrêt du défilement.
@@ -301,7 +317,9 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
   };
 
   // Remonte jusqu'au message cité, puis le fait grossir un instant pour le repérer.
-  const jumpTo = (id: string) => {
+  // Proche : un défilement animé. Loin (ou pas chargé) : un saut direct, sans faire défiler toute la
+  // conversation, sur une fenêtre chargée autour du message ; la pagination repart de là.
+  const jumpTo = (id: string, instant = false) => {
     let index = messages.findIndex((message) => message.id === id);
     // Un média rangé dans un album : c'est la grille (dessinée par le plus récent) qu'on rejoint.
     const album = index >= 0 ? albumAt(messages, index) : null;
@@ -315,19 +333,22 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
         showDialog(t('chat.tropAncien'), t('chat.tropAncienAide'));
         return;
       }
-      setLimit(position + MESSAGE_PAGE_SIZE);
+      // Le message se retrouve vers le haut de la fenêtre (quelques messages plus récents sous lui).
+      setUntil(position <= JUMP_WINDOW_BELOW ? null : getMessageTimeAt(contactKey, position - JUMP_WINDOW_BELOW));
+      setLimit(Math.min(position, JUMP_WINDOW_BELOW) + MESSAGE_PAGE_SIZE);
       setPendingJump(id);
       return;
     }
-    list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
-    setTimeout(() => setPulsing({ id, token: Date.now() }), JUMP_PULSE_DELAY_MS);
+    const direct = instant || index > JUMP_ANIMATED_MAX;
+    list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !direct });
+    setTimeout(() => setPulsing({ id, token: Date.now() }), direct ? JUMP_DIRECT_PULSE_MS : JUMP_PULSE_DELAY_MS);
   };
 
   // Déjà liké : le double appui ne retire pas le like (on le retire depuis le menu des réactions).
   useEffect(() => {
     if (!pendingJump || !messages.some(({ id }) => id === pendingJump)) return;
     setPendingJump(null);
-    requestAnimationFrame(() => jumpTo(pendingJump));
+    requestAnimationFrame(() => jumpTo(pendingJump, true));
   }, [pendingJump, messages]);
 
   // Ouverte depuis un résultat de recherche : on rejoint le message une fois la liste en place.
@@ -534,6 +555,13 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
     return media;
   };
 
+  // Un autre média de l'album, rejoint dans la visionneuse (préparé comme au toucher).
+  const loadSibling = (message: Message) => {
+    const media = prepareMedia(message);
+    if (!media) return Promise.reject(new Error(t('chat.mediaIntrouvable')));
+    return media.finally(() => prepared.delete(message.id));
+  };
+
   const openFile = async (message: Message, rect: Rect) => {
     if (message.kind !== 'file') {
       // Une photo ou une vidéo s'ouvre dès l'appui, sans attendre : on la like avec un appui long (réactions).
@@ -546,7 +574,11 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
         prepared.delete(message.id);
         // Elle compte comme vue dès qu'elle s'affiche ; le fichier part à la fermeture de la visionneuse.
         if (message.view_once) chat.openOnce(contactKey, message.id);
-        setViewing({ message, rect, ...media });
+        // Plusieurs photos envoyées d'un coup (album) : on passe de l'une à l'autre en glissant.
+        const index = messages.findIndex(({ id }) => id === message.id);
+        const album = !message.view_once && index >= 0 ? albumAt(messages, index) : null;
+        const items = album?.members.filter(browsable);
+        setViewing({ message, rect, ...media, ...(items && items.length > 1 ? { items, load: loadSibling } : {}) });
       } catch (e) {
         showDialog(t('chat.ouvertureImpossible'), String(e));
       }
@@ -633,7 +665,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
         <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={topInset} style={styles.flex}>
           <View ref={listArea} collapsable={false} style={styles.flex}>
           {palettes.hasWallpaper && <ComposerFade />}
-          <PinnedBanner messages={pinnedMessages} onJump={jumpTo} />
+          <PinnedBanner messages={pinnedMessages} onJump={(id) => jumpTo(id)} />
           <PullView gesture={pull.gesture} offset={pull.offset} indicator={canWrite ? <PullPear
               offset={pull.offset}
               dir={-1}
@@ -705,6 +737,9 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
               {...stickyProps}
               onEndReached={loadOlder}
               onEndReachedThreshold={0.6}
+              // Fenêtre autour d'un vieux message : les plus récents se chargent en redescendant.
+              onStartReached={until !== null ? loadNewer : undefined}
+              onStartReachedThreshold={0.6}
               showsVerticalScrollIndicator
               // Seules les bulles proches de l'écran sont dessinées.
               initialNumToRender={15}
@@ -777,7 +812,7 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
               replyingTo={replyingTo}
               editing={editing}
               onCancelMode={cancelComposerMode}
-              onJump={jumpTo}
+              onJump={(id) => jumpTo(id)}
               onSend={send}
               onSchedule={() => draft.trim() && setScheduling(true)}
               input={input}
@@ -866,13 +901,19 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
       )}
       {locationOpen && <LocationSheet name={name} onShare={startSharing} onClose={() => setLocationOpen(false)} />}
       {menuOpen && <ChatMenu items={menuItems} onClose={() => setMenuOpen(false)} />}
-      {searching && <ChatSearch contactKey={contactKey} name={name} onClose={() => setSearching(false)} onPick={jumpTo} />}
+      {searching && <ChatSearch contactKey={contactKey} name={name} onClose={() => setSearching(false)} onPick={(id) => jumpTo(id)} />}
       {galleryOpen && <MediaPicker onPick={sendFromGallery} onClose={() => setGalleryOpen(false)} allowOnce={!isSelf(contactKey)} initialOnce={galleryOpen === 'once'} />}
     </Screen>
   );
 }
 
 const STICKY_HIDE_MS = 800;
+// Saut vers un message : au-delà de cette place, pas d'animation (trop de bulles à traverser).
+const JUMP_ANIMATED_MAX = 30;
+// Messages plus récents chargés sous le message rejoint, dans la fenêtre.
+const JUMP_WINDOW_BELOW = 8;
+// Après un saut direct, la mise en évidence suit presque aussitôt.
+const JUMP_DIRECT_PULSE_MS = 120;
 
 const useLocalStyles = createStyles((colors) => ({
   sticky: {

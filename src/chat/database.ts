@@ -853,10 +853,35 @@ export function getContactToken(contact: string): string | null {
 }
 
 // Les `limit` messages les plus récents (pagination : la conversation en demande plus en remontant).
-export function getMessages(contact: string, limit = 200): Message[] {
-  return db()
-    .getAllSync<Message>("SELECT * FROM messages WHERE contact = ? AND kind != 'avatar' ORDER BY created_at DESC LIMIT ?", contact, limit)
-    .map(withoutFileKey);
+// until : une fenêtre qui s'arrête à ce moment (saut vers un vieux message), sans charger tout ce qui
+// est plus récent ; null pour les derniers messages.
+export function getMessages(contact: string, limit = 200, until: number | null = null): Message[] {
+  return (
+    until === null
+      ? db().getAllSync<Message>("SELECT * FROM messages WHERE contact = ? AND kind != 'avatar' ORDER BY created_at DESC LIMIT ?", contact, limit)
+      : db().getAllSync<Message>("SELECT * FROM messages WHERE contact = ? AND kind != 'avatar' AND created_at <= ? ORDER BY created_at DESC LIMIT ?", contact, until, limit)
+  ).map(withoutFileKey);
+}
+
+// La date du message à cette place depuis le bas (0 : le plus récent) ; null s'il n'y en a pas.
+export function getMessageTimeAt(contact: string, position: number): number | null {
+  return (
+    db().getFirstSync<{ created_at: number }>("SELECT created_at FROM messages WHERE contact = ? AND kind != 'avatar' ORDER BY created_at DESC LIMIT 1 OFFSET ?", contact, position)
+      ?.created_at ?? null
+  );
+}
+
+// Fenêtre qui avance vers le bas : la date du count-ième message plus récent que after ; null s'il en
+// reste moins (la fenêtre rejoint alors les derniers messages).
+export function getNewerMessageTime(contact: string, after: number, count: number): number | null {
+  return (
+    db().getFirstSync<{ created_at: number }>(
+      "SELECT created_at FROM messages WHERE contact = ? AND kind != 'avatar' AND created_at > ? ORDER BY created_at ASC LIMIT 1 OFFSET ?",
+      contact,
+      after,
+      count - 1,
+    )?.created_at ?? null
+  );
 }
 
 // Combien de messages sont plus récents que celui-ci (sa place depuis le bas), -1 s'il n'existe pas.

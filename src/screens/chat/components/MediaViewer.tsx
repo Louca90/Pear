@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Dimensions, Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Reanimated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming, type EntryExitAnimationFunction, interpolate } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -8,7 +8,7 @@ import { useVideoPlayer, VideoPlayer, VideoView } from 'expo-video';
 import { Volume2, VolumeX, X } from 'lucide-react-native';
 
 import { Message } from '../../../chat/database';
-import { openMedia } from '../../../chat/media';
+import { openMedia, videoThumbnail } from '../../../chat/media';
 import { log } from '../../../log';
 import { IconButton, useNavigationBarHeight } from '../../../components/ui';
 import { createMediaStyles, radius, spacing, useMediaColors } from '../../../theme';
@@ -200,19 +200,62 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
 // round : la photo part d'un rond (avatar) : ses coins passent de ronds à droits en s'ouvrant.
 // title / subtitle / hint : la photo de profil en grand (planche « Profil · photo en grand ») : bouton fermer,
 // nom et « Photo de profil » en haut, le geste rappelé en bas.
-export type Viewing = { message: Message; rect: Rect; poster: string; size: { width: number; height: number }; round?: boolean; title?: string; subtitle?: string; hint?: string };
+// items / load : plusieurs médias envoyés ensemble (album) ou la galerie : un glissé horizontal passe au
+// précédent ou au suivant ; load prépare l'image (et sa taille) d'un autre média de la liste.
+export type ViewerMedia = { poster: string; size: { width: number; height: number } };
+export type Viewing = {
+  message: Message;
+  rect: Rect;
+  poster: string;
+  size: { width: number; height: number };
+  round?: boolean;
+  title?: string;
+  subtitle?: string;
+  hint?: string;
+  items?: Message[];
+  load?: (message: Message) => Promise<ViewerMedia>;
+};
+
+// L'image (photo déchiffrée ou miniature de la vidéo) et la taille d'un média, pour la visionneuse.
+export async function loadViewerMedia(message: Message): Promise<ViewerMedia> {
+  const uri = message.file_uri ?? '';
+  const poster = message.kind === 'video' ? await videoThumbnail(message.id, uri) : await openMedia(uri, { mime: message.file_mime });
+  return { poster, size: await Image.getSize(poster) };
+}
+
+// Les médias d'un album qu'on peut parcourir dans la visionneuse : arrivés, et jamais à vue unique.
+export const browsable = (message: Message) =>
+  (message.kind === 'image' || message.kind === 'video') && !!message.file_uri && !message.view_once && message.status !== 'offered' && message.status !== 'receiving';
+
+// Pour passer d'un média à l'autre : au-delà de ce glissé (part de la largeur) ou de cette vitesse.
+const SWIPE_COMMIT = 0.22;
+const SWIPE_FLING = 600;
+const SWIPE_AXIS_PX = 12;
+const SWIPE_MS = 220;
 
 // Le cadre passe en douceur du carré de la conversation au format réel du média : l'image, recadrée
 // en continu, ne saute jamais. Une vidéo n'est lue qu'une fois le cadre en place, et se met en pause
 // dès la fermeture. Glissé vers le bas, le média suit le doigt ; lâché trop tôt, il revient en plein écran.
 // Tout passe par Reanimated : le cadre change de taille sur le fil de l'interface, sans repasser par JS.
-export function MediaViewer({ viewing: { message, rect, poster, size, round, title, subtitle, hint }, onClose }: { viewing: Viewing; onClose: () => void }) {
+export function MediaViewer({ viewing: { message: first, rect, poster: firstPoster, size: firstSize, round, title, subtitle, hint, items, load }, onClose }: { viewing: Viewing; onClose: () => void }) {
   const styles = useStyles();
   const colors = useMediaColors();
+  // Le média affiché : celui ouvert, puis celui rejoint par un glissé horizontal.
+  const [item, setItem] = useState<{ message: Message } & ViewerMedia>({ message: first, poster: firstPoster, size: firstSize });
+  const { message, poster, size } = item;
+  const list = items && items.length > 1 && load ? items : null;
+  const position = list ? list.findIndex(({ id }) => id === message.id) : -1;
+  // Plus le média ouvert au départ : à la fermeture, il ne repart pas vers une bulle qui n'est pas la sienne.
+  const navigated = message.id !== first.id;
   const isVideo = message.kind === 'video';
   const progress = useSharedValue(0);
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
+  // Glissé horizontal entre les médias de la liste.
+  const swipeX = useSharedValue(0);
+  const axis = useRef<'x' | 'y' | null>(null);
+  const switching = useRef(false);
+  const entering = useRef(0);
   // Le haut (croix, nom) s'efface en glissant et ne revient plus pendant la fermeture (la photo
   // repart vers l'avatar et le glissé retombe à 0 : avant, la croix et le nom réapparaissaient).
   const topFade = useSharedValue(1);
@@ -220,6 +263,7 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
   // autorisées dans les réglages.
   useEffect(() => (message.view_once ? holdSecureScreen() : undefined), [message.view_once]);
   const closingRef = useRef(false);
+  const openedRef = useRef(false);
   const [opened, setOpened] = useState(false);
   const [closing, setClosing] = useState(false);
   const [frameReady, setFrameReady] = useState(false);
@@ -235,7 +279,13 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
     let cancelled = false;
     openMedia(message.file_uri, { mime: message.file_mime })
       .then((uri) => {
-        if (!cancelled) player.replace(uri);
+        if (cancelled) return;
+        player.replace(uri);
+        // Rejointe par un glissé : la vidéo se lance seule, comme à l'ouverture.
+        if (openedRef.current && !closingRef.current) {
+          autoplay.current = true;
+          player.play();
+        }
       })
       .catch((e) => log.warn('ouverture de la vidéo', e));
     return () => {
@@ -301,6 +351,7 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
     const config = { duration: VIEWER_CLOSE_MS, easing: VIEWER_EASING };
     dragX.set(withTiming(0, config));
     dragY.set(withTiming(0, config));
+    swipeX.set(withTiming(0, config));
     progress.set(
       withTiming(0, config, (finished) => {
         if (finished) scheduleOnRN(onClose);
@@ -314,6 +365,7 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
   const startOpening = () => {
     const opened = () => {
       if (closingRef.current) return;
+      openedRef.current = true;
       setOpened(true);
       if (isVideo) {
         autoplay.current = true;
@@ -326,6 +378,54 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
       }),
     );
   };
+
+  // Passer au média voisin : l'actuel part sur le côté, le suivant arrive de l'autre côté.
+  const settleSwipe = () => swipeX.set(withTiming(0, { duration: VIEWER_CANCEL_MS, easing: VIEWER_EASING }));
+  const swap = (next: { message: Message } & ViewerMedia, step: number) => {
+    if (closingRef.current) return;
+    entering.current = step;
+    if (zoomNow.current !== 1) setZoom(1);
+    setFrameReady(false);
+    setItem(next);
+  };
+  const go = async (step: number) => {
+    const target = list?.[position + step];
+    if (!list || !load || !target || switching.current) {
+      settleSwipe();
+      return;
+    }
+    switching.current = true;
+    try {
+      const media = await load(target);
+      if (isVideo) player.pause();
+      swipeX.set(
+        withTiming(-step * width, { duration: SWIPE_MS, easing: VIEWER_EASING }, (finished) => {
+          if (finished) scheduleOnRN(swap, { message: target, ...media }, step);
+        }),
+      );
+      haptics.select();
+    } catch (e) {
+      log.warn('média voisin', e);
+      switching.current = false;
+      settleSwipe();
+    }
+  };
+  const doneSwitching = () => {
+    switching.current = false;
+  };
+  // Le nouveau média est en place (même image) : il part de l'autre bord et glisse au centre.
+  useLayoutEffect(() => {
+    const step = entering.current;
+    if (!step) return;
+    entering.current = 0;
+    swipeX.set(step * width);
+    swipeX.set(
+      withTiming(0, { duration: SWIPE_MS, easing: VIEWER_EASING }, (finished) => {
+        if (finished) scheduleOnRN(doneSwitching);
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seul le changement de média compte
+  }, [item]);
 
   // Lâché trop tôt, le média revient en plein écran, sans rebond.
   const settleDrag = () => {
@@ -356,14 +456,25 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
     maxPointers: 2,
     onBegin: () => {
       panStart.current = { ...panNow.current };
+      axis.current = null;
     },
     onUpdate: (event) => {
       if (zoomed()) {
         setPan(clampPan({ x: panStart.current.x + event.translationX, y: panStart.current.y + event.translationY }));
         return;
       }
+      // Plusieurs médias : un glissé d'abord horizontal passe au voisin (le sens est choisi une fois).
+      if (axis.current === null && list && Math.abs(event.translationX) > SWIPE_AXIS_PX && Math.abs(event.translationX) > Math.abs(event.translationY)) axis.current = 'x';
+      else if (axis.current === null && event.translationY > VIEWER_DRAG_START) axis.current = 'y';
+      if (axis.current === 'x') {
+        if (switching.current) return;
+        // Au bout de la liste, le média résiste (il ne suit qu'un tiers du doigt).
+        const edge = (event.translationX > 0 && position <= 0) || (event.translationX < 0 && position >= (list?.length ?? 0) - 1);
+        swipeX.set(edge ? event.translationX / 3 : event.translationX);
+        return;
+      }
       // Pas zoomé : seul un glissé vers le bas compte (fermeture).
-      if (event.translationY > VIEWER_DRAG_START) {
+      if (axis.current === 'y' && event.translationY > VIEWER_DRAG_START) {
         dragX.set(event.translationX);
         dragY.set(Math.max(0, event.translationY));
       }
@@ -371,6 +482,13 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
     onDeactivate: (event) => {
       if (zoomed()) {
         animateZoom(zoomNow.current, { x: panNow.current.x + event.velocityX * (INERTIA_MS / 1000), y: panNow.current.y + event.velocityY * (INERTIA_MS / 1000) });
+        return;
+      }
+      if (axis.current === 'x') {
+        if (switching.current) return;
+        const step = event.translationX < -width * SWIPE_COMMIT || event.velocityX < -SWIPE_FLING ? 1 : event.translationX > width * SWIPE_COMMIT || event.velocityX > SWIPE_FLING ? -1 : 0;
+        if (step === 0) settleSwipe();
+        else void go(step);
         return;
       }
       if (event.translationY > VIEWER_CLOSE_DISTANCE || event.velocityY > VIEWER_CLOSE_SPEED * 1000) latestClose.current();
@@ -403,12 +521,16 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
   // Un seul style d'opacité pour le haut (deux styles d'opacité à la suite : le second remplaçait le premier).
   const topStyle = useAnimatedStyle(() => ({ opacity: topFade.get() * progress.get() * interpolate(dragY.get(), [0, VIEWER_CLOSE_DISTANCE], [1, 0], 'clamp') }));
   const dragged = useAnimatedStyle(() => ({
-    transform: [{ translateX: dragX.get() }, { translateY: dragY.get() }, { scale: interpolate(dragY.get(), [0, half], [1, VIEWER_MIN_SCALE], 'clamp') }],
+    transform: [{ translateX: dragX.get() + swipeX.get() }, { translateY: dragY.get() }, { scale: interpolate(dragY.get(), [0, half], [1, VIEWER_MIN_SCALE], 'clamp') }],
   }));
   const panned = useAnimatedStyle(() => ({ transform: [{ translateX: panX.get() }, { translateY: panY.get() }] }));
   const zoomed_ = useAnimatedStyle(() => ({ transform: [{ scale: zoom.get() }] }));
-  const from = { left: rect.x, top: rect.y, width: rect.width, height: rect.height };
   const to = { left: (width - finalWidth) / 2, top: (height - finalHeight) / 2, width: finalWidth, height: finalHeight };
+  // Un autre média que celui ouvert : il se referme sur place (léger rétrécissement et fondu).
+  const from = navigated
+    ? { left: to.left + to.width * 0.1, top: to.top + to.height * 0.1, width: to.width * 0.8, height: to.height * 0.8 }
+    : { left: rect.x, top: rect.y, width: rect.width, height: rect.height };
+  const fades = navigated;
   const corner = round ? rect.width / 2 : radius.md;
   const frame = useAnimatedStyle(() => {
     const p = progress.get();
@@ -418,6 +540,7 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
       width: from.width + (to.width - from.width) * p,
       height: from.height + (to.height - from.height) * p,
       borderRadius: corner * (1 - p),
+      opacity: fades ? p : 1,
     };
   });
 
@@ -450,7 +573,12 @@ export function MediaViewer({ viewing: { message, rect, poster, size, round, tit
         </Reanimated.View>
         {isVideo && opened && !closing && (
           <Reanimated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, chrome]}>
-            <VideoControls player={player} />
+            <VideoControls key={message.id} player={player} />
+          </Reanimated.View>
+        )}
+        {list && position >= 0 && opened && !closing && (
+          <Reanimated.View pointerEvents="none" style={[styles.viewerCount, topStyle]}>
+            <Text style={styles.viewerCountText}>{position + 1} / {list.length}</Text>
           </Reanimated.View>
         )}
       </View>
@@ -615,6 +743,19 @@ const useLocalStyles = createMediaStyles((colors) => ({
   viewerSubtitle: {
     fontSize: 12,
     color: colors.textMuted,
+  },
+  viewerCount: {
+    position: 'absolute',
+    top: 66,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  viewerCountText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.background,
+    fontVariant: ['tabular-nums'],
   },
   viewerHint: {
     position: 'absolute',

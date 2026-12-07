@@ -1,12 +1,12 @@
 import { ComponentRef, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Reanimated, { interpolateColor, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withTiming, type EntryExitAnimationFunction } from 'react-native-reanimated';
 import { File as FsFile } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { Message } from '../../chat/database';
 import { formatSize } from '../../chat/files';
-import { exportCopy, openMedia as openStoredMedia, retainOpenedMedia, useMediaPreview, videoThumbnail } from '../../chat/media';
+import { exportCopy, retainOpenedMedia, useMediaPreview } from '../../chat/media';
 import { showDialog } from '../../components/dialog';
 import { PlayIcon } from '../../components/PlayIcon';
 import { usePressFeedback } from '../../components/ui';
@@ -14,7 +14,7 @@ import { dateLocale, t } from '../../i18n';
 import { EmptyState } from '../../components/EmptyState';
 import { DURATION, EASE, enterUp, timing } from '../../motion';
 import { createStyles, radius, spacing, useColors } from '../../theme';
-import { MediaViewer, Viewing } from '../chat/components/MediaViewer';
+import { browsable, loadViewerMedia, MediaViewer, Viewing } from '../chat/components/MediaViewer';
 import { dayLabel } from '../chat/format';
 
 type ViewRef = ComponentRef<typeof View>;
@@ -117,9 +117,9 @@ export function ContactMedia({ messages }: { messages: Message[] }) {
   const openMedia = (message: Message, view: ViewRef | null) => {
     view?.measureInWindow(async (x, y, width, height) => {
       try {
-        const uri = message.file_uri ?? '';
-        const poster = message.kind === 'video' ? await videoThumbnail(message.id, uri) : await openStoredMedia(uri, { mime: message.file_mime });
-        setViewing({ message, rect: { x, y, width, height }, poster, size: await Image.getSize(poster) });
+        // Galerie : toutes les photos et vidéos de la grille se parcourent en glissant.
+        const items = media.filter(browsable);
+        setViewing({ message, rect: { x, y, width, height }, ...(await loadViewerMedia(message)), items, load: loadViewerMedia });
       } catch (e) {
         showDialog(t('chat.ouvertureImpossible'), String(e));
       }
