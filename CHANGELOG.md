@@ -1,5 +1,33 @@
 # Journal des versions
 
+## 1.10.7 (versionCode 22)
+
+Reprend les versions de test 1.10.5 et 1.10.6.
+
+### Résumé
+
+- Le clavier ne rame plus par moments dans une conversation.
+- Partager une photo depuis la galerie marche à tous les coups : vers un contact proposé par Pear, et aussi quand Pear est verrouillé par empreinte.
+- Les contacts proposés dans le menu Partager sont à jour : bonnes photos, plus de contacts supprimés.
+- La barre de saisie reprend sa taille normale, en douceur, après l'envoi d'un long message.
+- Une conversation commence à s'ouvrir dès qu'on la touche.
+
+### Détails
+
+#### Corrections
+
+- Clavier : la petite poire du geste « tirer pour les éphémères », cachée tant qu'on ne tire pas, s'animait quand même en boucle à chaque image pendant toute la conversation. Elle reste immobile tant qu'on ne tire pas : l'affichage n'est plus chargé en permanence, et le clavier ne rame plus par moments.
+- Partage : toucher un contact dans le menu Partager (sa photo, avec le logo Pear) ouvrait Pear sans rien envoyer. La photo, la vidéo, le fichier ou le texte part maintenant directement dans sa conversation.
+- Partage avec le verrou de l'app : la liste des contacts s'ouvrait par-dessus l'écran de verrouillage et gênait la demande d'empreinte, et rien ne se passait. Le partage attend maintenant le déverrouillage, puis s'affiche (ou part directement au contact choisi). Rien ne part avant.
+- Partage : la liste des contacts proposés n'était jamais mise à jour dès qu'un contact n'avait pas de photo de profil (contacts supprimés toujours proposés, anciennes photos). Les photos ne disparaissent plus non plus quand on quitte l'app au même moment.
+- Saisie : après l'envoi d'un long message, la barre restait à sa grande taille ; elle se replie maintenant en douceur.
+- Ouverture d'une conversation : la page glisse tout de suite, les messages s'affichent juste après, au lieu d'un petit gel au toucher.
+- Photos : une photo ouverte pendant le nettoyage du cache au lancement ne manque plus.
+
+#### Technique
+
+- Journal (Diagnostic → Exporter le journal) : le temps d'ouverture d'une conversation en détail, et les moments où l'app est restée occupée pendant qu'une conversation est ouverte (sans contenu).
+
 ## 1.10.6 (versionCode 21)
 
 ### Résumé
