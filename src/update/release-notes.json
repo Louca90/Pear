@@ -1,7 +1,7 @@
 {
-  "version": "1.10.5",
-  "versionCode": 20,
-  "summary": "- Partager une photo depuis la galerie vers un contact proposé par Pear l'envoie vraiment.\n- Les contacts proposés dans le menu Partager sont à jour : bonnes photos, plus de contacts supprimés.\n- La barre de saisie reprend sa taille normale, en douceur, après l'envoi d'un long message.\n- Une conversation commence à s'ouvrir dès qu'on la touche.",
+  "version": "1.10.6",
+  "versionCode": 21,
+  "summary": "- Le clavier ne rame plus par moments dans une conversation.",
   "pages": {
     "1.6.0": [
       {
