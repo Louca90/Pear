@@ -35,7 +35,7 @@ import { CustomizeScreen } from './src/screens/CustomizeScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { OnboardingScreen, OnboardingStep } from './src/onboarding/OnboardingScreen';
 import { checkAllPermissions } from './src/onboarding/permissions';
-import { setPermissionsMissing } from './src/onboarding/permissionStatus';
+import { markPermissionsSeen, missingOf, setMissingPermissions } from './src/onboarding/permissionStatus';
 import { isOnboardingDone, loadOnboardingStep, markOnboardingDone } from './src/onboarding/progress';
 import { BlockedScreen } from './src/screens/BlockedScreen';
 import { DiagnosticScreen } from './src/screens/DiagnosticScreen';
@@ -293,8 +293,8 @@ function App() {
   }, [identity]);
 
   useEffect(() => {
-    notifee.requestPermission().catch((e) => log.warn('notification', e));
-
+    // Pas de demande de notifications au lancement : elle se fait dans la prise en main ou dans
+    // Profil → Autorisations, quand on le choisit (un petit point le rappelle, jamais une alerte).
     // Appuyer sur une notification ouvre directement la conversation : app fermée (notification
     // initiale), au premier plan (ici) ou en arrière-plan (index.ts). L'ouverture se fait plus bas.
     notifee.getInitialNotification().then((initial) => setNotificationTarget(initial?.notification.data?.contact));
@@ -402,7 +402,7 @@ function App() {
   useEffect(() => {
     if (!active || onboarding || !identity) return;
     checkAllPermissions()
-      .then((states) => setPermissionsMissing(Object.values(states).some((state) => state !== 'granted')))
+      .then((states) => setMissingPermissions(missingOf(states)))
       .catch((e) => log.warn('autorisations', e));
   }, [active, onboarding, identity]);
 
@@ -808,7 +808,13 @@ function App() {
           onDone={() => {
             markOnboardingDone();
             setOnboarding(null);
-            setPermissionsMissing(false);
+            // Chaque autorisation vient d'être présentée : celles laissées de côté sont « vues », pas de point.
+            checkAllPermissions()
+              .then((states) => {
+                setMissingPermissions(missingOf(states));
+                markPermissionsSeen();
+              })
+              .catch((e) => log.warn('autorisations', e));
             // Sans contact, on ouvre directement la feuille QR code (montrer son code, scanner) : c'est la première chose à faire.
             if (onboarding.mode === 'full') {
               setRoute({ name: 'home' });

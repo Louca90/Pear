@@ -988,12 +988,7 @@ export const en: Dictionary = {
     dejaSorties: 'Features already released',
   },
   veille: {
-    fondTitre: 'Pear may fall asleep',
-    fondTexte: 'Android puts Pear to sleep when the app is closed: messages arrive late, or only when you open it. Allow it to run in the background (battery “Unrestricted”).',
     fondSamsung: 'On Samsung, also check Battery → Background usage limits: Pear must not be in sleeping apps; add it to “Never sleeping apps”.',
-    fondNotifTitre: 'Notifications are off',
-    fondNotifTexte: 'Without notifications you don\'t know when a message arrives, and Android treats Pear as a silent app.',
-    fondAutoriser: 'Allow',
     fondReglages: 'Samsung settings',
   },
   carte: {

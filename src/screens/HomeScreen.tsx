@@ -38,7 +38,6 @@ import { createStyles, radius, spacing, useColors } from '../theme';
 import { parisNow } from '../time';
 import { ConversationActions, Rect } from './home/ConversationActions';
 import { SwipeRow } from './home/SwipeRow';
-import { BackgroundCard } from './home/BackgroundCard';
 import { usePullRefresh } from './home/usePullRefresh';
 import { PullPear, PullView } from '../components/pull';
 import { matchesSearch, previewFor, relativeTime, ringDelay } from './home/listFormat';
@@ -377,8 +376,6 @@ export function HomeScreen({ contacts, onAdd, onOpen, onRequests, onQr }: Props)
         keyExtractor={(item) => item.contact.publicKey}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        // Batterie optimisée ou notifications coupées : les messages arrivent en retard, la carte le dit.
-        ListHeaderComponent={query ? undefined : <BackgroundCard />}
         ListEmptyComponent={emptyLabel ? <EmptyState key={emptyLabel} label={emptyLabel} /> : undefined}
         ListFooterComponent={
           messageHits.length > 0 ? (

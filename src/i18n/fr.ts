@@ -987,12 +987,7 @@ export const fr = {
     dejaSorties: 'Les nouveautés déjà sorties',
   },
   veille: {
-    fondTitre: 'Pear peut s\'endormir',
-    fondTexte: 'Android met Pear en veille quand l\'app est fermée : les messages arrivent en retard, ou seulement à l\'ouverture. Autorise-le à fonctionner en arrière-plan (batterie « Sans restriction »).',
     fondSamsung: 'Sur Samsung, vérifie aussi Batterie → Limites d\'utilisation en arrière-plan : Pear ne doit pas être dans les applications en veille, ajoute-le aux « Applications jamais en veille ».',
-    fondNotifTitre: 'Notifications coupées',
-    fondNotifTexte: 'Sans notifications, tu ne sais pas quand un message arrive, et Android traite Pear comme une app silencieuse.',
-    fondAutoriser: 'Autoriser',
     fondReglages: 'Réglages Samsung',
   },
   carte: {

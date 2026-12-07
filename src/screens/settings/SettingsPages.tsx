@@ -1,6 +1,7 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import notifee from '@notifee/react-native';
 import { BatteryCharging, Bell, Ban, Camera, Download, Eye, FlaskConical, FileDown, FileText, FileUp, ImageIcon, Languages, PhoneIncoming, Link2, LucideIcon, MapPin, RefreshCw, Share2, ShieldCheck, Sparkles, Stethoscope } from 'lucide-react-native';
 
 import { appVersionCode, appVersionName, authenticate } from '../../../modules/pear-native';
@@ -15,13 +16,13 @@ import { LockIcon } from '../../components/AnimatedIcons';
 import { SegmentedControl } from '../../components/SegmentedControl';
 import { SettingRow, SettingsGroup } from '../../components/SettingsGroup';
 import { Toggle } from '../../components/Toggle';
-import { Header, Screen, usePressFeedback } from '../../components/ui';
+import { Button, Header, Screen, usePressFeedback } from '../../components/ui';
 import { haptics } from '../../haptics';
 import { currentLanguage, languageChoice, LANGUAGES, t } from '../../i18n';
 import { enterUp, timing } from '../../motion';
-import { checkPermission, checkPermissions, ONBOARDING_PERMISSIONS, PermissionId, PERMISSIONS, PermissionState, requestPermission } from '../../onboarding/permissions';
+import { checkPermission, checkPermissions, ONBOARDING_PERMISSIONS, PermissionId, PermissionState, requestPermission } from '../../onboarding/permissions';
 import { PermissionCard } from '../../onboarding/PermissionCard';
-import { setPermissionsMissing } from '../../onboarding/permissionStatus';
+import { markPermissionsSeen, missingOf, setMissingPermissions } from '../../onboarding/permissionStatus';
 import { createStyles, radius, setTextScaleIndex, setThemePreference, spacing, TEXT_SCALES, ThemePreference, useColors, useTextScaleIndex, useThemePreference } from '../../theme';
 import { pagesFor } from '../../update/pages';
 import { acceptTestUpdate, checkForUpdate, getInstallPermission, isTestBuild, requestInstallPermission, setTesterEnabled, testerEnabled, useUpdateState } from '../../update/updates';
@@ -459,6 +460,9 @@ const useStyles = createStyles((colors) => ({
   permissionList: {
     gap: 10,
   },
+  samsung: {
+    gap: spacing.sm,
+  },
   note: {
     marginTop: spacing.sm,
     marginHorizontal: 4,
@@ -740,6 +744,10 @@ const PERMISSION_ICONS: Record<PermissionId, LucideIcon> = {
 };
 const PERMISSION_LIST: PermissionId[] = [...ONBOARDING_PERMISSIONS, 'install', 'fullScreen'];
 
+// Samsung met en veille les apps qu'il juge peu utilisées (listes « Applications en veille » et « en veille
+// prolongée ») : leurs pushs n'arrivent plus avant l'ouverture. Le réglage est à part, la page le rappelle.
+const isSamsung = () => String((Platform.constants as { Manufacturer?: string }).Manufacturer ?? '').toLowerCase() === 'samsung';
+
 // L'état de chaque autorisation, relu au retour des réglages d'Android. Rien n'est imposé : chacune
 // s'active ici, quand on veut.
 export function PermissionsPage({ onBack }: { onBack: () => void }) {
@@ -750,7 +758,9 @@ export function PermissionsPage({ onBack }: { onBack: () => void }) {
     checkPermissions(PERMISSION_LIST)
       .then((next) => {
         setStates(next);
-        setPermissionsMissing(PERMISSIONS.some((id) => next[id] !== 'granted'));
+        // La page est ouverte : ce qui manque est vu, le point de l'onglet Profil s'efface.
+        setMissingPermissions(missingOf(next));
+        markPermissionsSeen();
       })
       .catch(() => undefined);
   }, []);
@@ -795,6 +805,19 @@ export function PermissionsPage({ onBack }: { onBack: () => void }) {
       {states && states.notifications !== 'granted' && (
         <Block index={1}>
           <Text style={styles.note}>{t('priseEnMain.sansNotifications')}</Text>
+        </Block>
+      )}
+      {states && isSamsung() && (
+        <Block index={1}>
+          <View style={styles.samsung}>
+            <Text style={styles.note}>{t('veille.fondSamsung')}</Text>
+            <Button
+              variant="secondary"
+              label={t('veille.fondReglages')}
+              icon={BatteryCharging}
+              onPress={() => notifee.openPowerManagerSettings().catch(() => notifee.openBatteryOptimizationSettings())}
+            />
+          </View>
         </Block>
       )}
     </Page>
