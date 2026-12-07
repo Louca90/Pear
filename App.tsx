@@ -873,7 +873,12 @@ function App() {
         if (warmCamera && position === 0) {
           return (
             <PageLayer key={key} kind="hidden" top={top} tabDrag={tabDrag}>
-              <View style={StyleSheet.absoluteFill}>{renderPage(layer, false)}</View>
+              {/* Même enveloppe que la page du dessus (LayoutAnimationConfig puis View) : sans elle, l'appareil
+                  photo gardé prêt était entièrement reconstruit à chaque ouverture de son onglet, et la caméra
+                  repartait de zéro (1,5 à 2 s). */}
+              <LayoutAnimationConfig skipEntering>
+                <View style={StyleSheet.absoluteFill}>{renderPage(layer, false)}</View>
+              </LayoutAnimationConfig>
             </PageLayer>
           );
         }
