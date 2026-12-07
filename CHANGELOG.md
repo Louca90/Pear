@@ -1,5 +1,28 @@
 # Journal des versions
 
+## 1.10.5 (versionCode 20)
+
+### Résumé
+
+- Partager une photo depuis la galerie vers un contact proposé par Pear l'envoie vraiment.
+- Les contacts proposés dans le menu Partager sont à jour : bonnes photos, plus de contacts supprimés.
+- La barre de saisie reprend sa taille normale, en douceur, après l'envoi d'un long message.
+- Une conversation commence à s'ouvrir dès qu'on la touche.
+
+### Détails
+
+#### Corrections
+
+- Partage : toucher un contact dans le menu Partager (sa photo, avec le logo Pear) ouvrait Pear sans rien envoyer. La photo, la vidéo, le fichier ou le texte part maintenant directement dans sa conversation.
+- Partage : la liste des contacts proposés n'était jamais mise à jour dès qu'un contact n'avait pas de photo de profil (contacts supprimés toujours proposés, anciennes photos). Les photos ne disparaissent plus non plus quand on quitte l'app au même moment.
+- Saisie : après l'envoi d'un long message, la barre restait à sa grande taille ; elle se replie maintenant en douceur.
+- Ouverture d'une conversation : la page glisse tout de suite, les messages s'affichent juste après, au lieu d'un petit gel au toucher.
+- Photos : une photo ouverte pendant le nettoyage du cache au lancement ne manque plus.
+
+#### Technique
+
+- Journal (Diagnostic → Exporter le journal) : le temps d'ouverture d'une conversation en détail, et les moments où l'app est restée occupée pendant qu'une conversation est ouverte (sans contenu).
+
 ## 1.10.4 (versionCode 19)
 
 ### Résumé
