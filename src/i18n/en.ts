@@ -520,6 +520,10 @@ export const en: Dictionary = {
     ilYaJours: '{n} d ago',
     sansRelais: 'Without a direct connection, messages travel encrypted through push notifications. Files can go encrypted through a relay server (adjustable in settings).',
     journalAide: 'No message content or keys: to understand a problem.',
+    enregistrerJournal: 'Save the log',
+    enregistrerJournalAide: 'To a folder of your choice, such as Downloads.',
+    journalEnregistre: 'Log saved',
+    journalEchec: 'Couldn\'t save the log',
     poire: 'Pear (state test)',
   },
   qr: {

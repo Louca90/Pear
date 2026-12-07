@@ -248,7 +248,10 @@ export function Pear({ height, color, state = 'idle', progress = 0, leafColor }:
     move(outline, t.outline, d.outline, SP.base);
     // Vers « Connexion », le contour se casse après 220 ms ; en le quittant, il se ressoude tout de suite.
     move(gapLine, state === 'searching' ? 5 : 0, state === 'searching' ? 220 : 0, SP.base);
-    move(level, t.level, d.level, state === 'ripening' ? SP.slow : SP.slow);
+    // Entrer dans le remplissage part toujours d'une poire vide : au repos le niveau vaut 1, et sans ça
+    // le liquide redescendait de 100 % au début du geste au lieu de monter.
+    if (state === 'ripening' && previous.current !== 'ripening') level.set(0);
+    move(level, t.level, d.level, SP.slow);
     move(link, t.link, d.link, SP.soft);
     move(linkOpacity, t.linkOpacity, d.link, SP.soft);
     move(gap, t.gap, d.seeds, SP.nudge);

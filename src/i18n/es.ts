@@ -427,6 +427,10 @@ export const es: Dictionary = {
     ilYaJours: 'Hace {n} d',
     sansRelais: 'Sin conexión directa, los mensajes viajan cifrados por las notificaciones push. Los archivos pueden pasar cifrados por un servidor relé (ajustable en los ajustes).',
     journalAide: 'Sin contenido de mensajes ni claves: para entender un problema.',
+    enregistrerJournal: 'Guardar el registro',
+    enregistrerJournalAide: 'En la carpeta que elijas, por ejemplo Descargas.',
+    journalEnregistre: 'Registro guardado',
+    journalEchec: 'No se pudo guardar el registro',
     poire: 'Pera (prueba de estados)',
   },
   qr: {

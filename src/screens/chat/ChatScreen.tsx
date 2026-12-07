@@ -234,26 +234,6 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seulement à l'ouverture
   }, [bubblesShown]);
-  // Blocages pendant qu'une conversation est ouverte, dans le journal (sans contenu) : un minuteur qui
-  // devrait battre toutes les 100 ms et arrive bien plus tard, c'est que l'app était occupée ailleurs (la
-  // saisie et le clavier attendent alors). Au plus une ligne toutes les 10 s, avec le pire retard vu.
-  useEffect(() => {
-    let last = Date.now();
-    let worst = 0;
-    let loggedAt = 0;
-    const timer = setInterval(() => {
-      const now = Date.now();
-      const late = now - last - STALL_TICK_MS;
-      last = now;
-      if (AppState.currentState !== 'active' || late < STALL_LOG_MS) return;
-      worst = Math.max(worst, late);
-      if (now - loggedAt < 10_000) return;
-      loggedAt = now;
-      log.info('conversation', `app occupée ${worst} ms`);
-      worst = 0;
-    }, STALL_TICK_MS);
-    return () => clearInterval(timer);
-  }, []);
   const loadOlder = () => {
     if (messages.length >= limit) setLimit((value) => value + MESSAGE_PAGE_SIZE);
   };
@@ -1029,10 +1009,6 @@ export function ChatScreen({ contactKey, name, pending, onBack, onInfo, onCustom
     </Screen>
   );
 }
-
-// Détection des blocages (voir plus haut) : battement attendu, et retard à partir duquel il est noté.
-const STALL_TICK_MS = 100;
-const STALL_LOG_MS = 120;
 
 // Ce que l'écran a besoin de savoir du brouillon : s'il a du texte, et son premier lien (aperçu).
 function shapeOf(text: string): { filled: boolean; link: string | null } {

@@ -11,6 +11,8 @@ import { CALL_ICE_GRACE_MS, CALL_PEER_TIMEOUT_MS, DRAIN_POLL_MS, HEARTBEAT_MS, M
 import { iceServers } from '../remoteConfig';
 
 const CONTEXT = 'pear-message-v1';
+// Deux battements : au-delà, sans nouvelles de l'autre téléphone, son « hello » dit vrai (il a perdu la connexion).
+const HELLO_GRACE_MS = HEARTBEAT_MS * 2;
 
 export type PeerStatus = 'starting' | 'searching' | 'connecting' | 'connected' | 'error';
 // host : même réseau. srflx : direct par internet. relay : passe par un serveur relais.
@@ -295,7 +297,11 @@ export class PeerLink {
     if (signal.kind === 'hello') {
       // Une négociation récente est peut-être encore en cours : on ne la casse pas.
       const negotiating = this.channel?.readyState !== 'open' && Date.now() - this.lastAttempt < RETRY_MS;
-      if (this.role === 'a' && !negotiating) await this.call();
+      // L'autre téléphone vient de nous parler sur la connexion ouverte : elle marche de son côté aussi, et
+      // ce « hello » a été envoyé avant qu'elle s'ouvre (il passe par Firebase, plus lent). En refaire une
+      // cassait celle qui venait de s'établir : la connexion se coupait quelques secondes après chaque retour.
+      const alive = this.channel?.readyState === 'open' && Date.now() - this.lastSeen < HELLO_GRACE_MS;
+      if (this.role === 'a' && !negotiating && !alive) await this.call();
       return;
     }
 

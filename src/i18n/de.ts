@@ -427,6 +427,10 @@ export const de: Dictionary = {
     ilYaJours: 'Vor {n} T.',
     sansRelais: 'Ohne direkte Verbindung reisen Nachrichten verschlüsselt über Push-Benachrichtigungen. Dateien können verschlüsselt über einen Relay-Server gehen (in den Einstellungen änderbar).',
     journalAide: 'Ohne Nachrichteninhalte oder Schlüssel: um ein Problem zu verstehen.',
+    enregistrerJournal: 'Protokoll speichern',
+    enregistrerJournalAide: 'In einem Ordner deiner Wahl, z. B. Downloads.',
+    journalEnregistre: 'Protokoll gespeichert',
+    journalEchec: 'Protokoll konnte nicht gespeichert werden',
     poire: 'Birne (Zustandstest)',
   },
   qr: {

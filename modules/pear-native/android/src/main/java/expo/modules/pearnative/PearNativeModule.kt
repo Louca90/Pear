@@ -231,7 +231,9 @@ class PearNativeModule : Module() {
     // l'intention est oubliée pour ne pas être relue au prochain retour dans l'app.
     AsyncFunction("takeSharedMedia") {
       val activity = appContext.currentActivity
-      val intent = pendingShare ?: activity?.intent?.takeIf { isShare(it) }
+      // Rouvert depuis les apps récentes (après qu'Android a fermé Pear en arrière-plan), l'activité reçoit
+      // de nouveau l'intention qui l'avait lancée : un ancien partage, déjà traité ou abandonné, revenait.
+      val intent = pendingShare ?: activity?.intent?.takeIf { isShare(it) && it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
       pendingShare = null
       if (intent == null) return@AsyncFunction emptyList<Map<String, Any>>()
       activity?.intent = Intent(Intent.ACTION_MAIN)

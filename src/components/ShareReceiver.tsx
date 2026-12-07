@@ -11,6 +11,8 @@ import { Contact } from '../storage';
 import { ContactPickerSheet } from './ContactPickerSheet';
 import { showDialog } from './dialog';
 
+const SHARE_STALE_MS = 2 * 60_000;
+
 // Les contacts proposés dans le menu Partager : les 4 avec qui on a parlé le plus récemment.
 function recentShortcuts(contacts: Contact[]) {
   return contacts
@@ -29,12 +31,18 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
   const contactsRef = useRef(contacts);
   contactsRef.current = contacts;
   const sendRef = useRef<(items: SharedMedia[], keys: string[]) => Promise<void>>(async () => {});
+  // Quand le partage en cours est arrivé, et quand l'app a été quittée.
+  const sharedAt = useRef(0);
+  const leftAt = useRef(0);
 
   const check = useCallback(() => {
     takeSharedMedia()
       .then((items) => {
         // Gardé jusqu'à ce que l'app soit ouverte (verrou) : voir plus bas.
-        if (items.length > 0) setShared(items);
+        if (items.length > 0) {
+          sharedAt.current = Date.now();
+          setShared(items);
+        }
       })
       .catch((e) => log.warn('partage reçu', e));
   }, []);
@@ -95,6 +103,16 @@ export function ShareReceiver({ contacts, ready, onSent }: { contacts: Contact[]
     const subscription = AppState.addEventListener('change', (next) => next !== 'active' && publish());
     return () => subscription.remove();
   }, [ready, publish]);
+
+  // Un sélecteur laissé ouvert en quittant l'app ne revient pas des heures plus tard : au-delà de 2 minutes
+  // dehors, le partage est abandonné (pas un nouveau, arrivé pendant le retour).
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'background') leftAt.current = Date.now();
+      else if (next === 'active' && sharedAt.current < leftAt.current && Date.now() - leftAt.current > SHARE_STALE_MS) setShared(null);
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     if (!ready) return;

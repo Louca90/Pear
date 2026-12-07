@@ -427,6 +427,10 @@ export const it: Dictionary = {
     ilYaJours: '{n} g fa',
     sansRelais: 'Senza connessione diretta, i messaggi viaggiano cifrati tramite le notifiche push. I file possono passare cifrati da un server relay (modificabile nelle impostazioni).',
     journalAide: 'Senza contenuti dei messaggi né chiavi: per capire un problema.',
+    enregistrerJournal: 'Salva il registro',
+    enregistrerJournalAide: 'Nella cartella che scegli, ad esempio Download.',
+    journalEnregistre: 'Registro salvato',
+    journalEchec: 'Impossibile salvare il registro',
     poire: 'Pera (test degli stati)',
   },
   qr: {

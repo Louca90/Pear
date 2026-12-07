@@ -427,6 +427,10 @@ export const nl: Dictionary = {
     ilYaJours: '{n} d geleden',
     sansRelais: 'Zonder directe verbinding reizen berichten versleuteld via pushmeldingen. Bestanden kunnen versleuteld via een relayserver gaan (instelbaar in de instellingen).',
     journalAide: 'Zonder berichtinhoud of sleutels: om een probleem te begrijpen.',
+    enregistrerJournal: 'Logboek opslaan',
+    enregistrerJournalAide: 'In een map naar keuze, bijvoorbeeld Downloads.',
+    journalEnregistre: 'Logboek opgeslagen',
+    journalEchec: 'Logboek kon niet worden opgeslagen',
     poire: 'Peer (test van de staten)',
   },
   qr: {

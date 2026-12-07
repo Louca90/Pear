@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, Text, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { ChevronRight, CircleAlert, CircleCheck, FileText } from 'lucide-react-native';
+import { ChevronRight, CircleAlert, CircleCheck, Download, FileText } from 'lucide-react-native';
 
 import { chat } from '../chat/manager';
-import { shareLog } from '../components/ErrorBoundary';
+import { saveLog, shareLog } from '../components/ErrorBoundary';
 import { Pear, type PearState } from '../components/Pear';
 import { Header, Screen } from '../components/ui';
 import {
@@ -108,6 +108,13 @@ export function DiagnosticScreen({ onBack }: { onBack: () => void }) {
             <View style={styles.text}>
               <Text style={styles.label}>{t('erreur.exporterJournal')}</Text>
               <Text style={styles.detail}>{t('diag.journalAide')}</Text>
+            </View>
+          </Pressable>
+          <Pressable onPress={saveLog} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+            <Download size={20} color={colors.text} strokeWidth={1.75} />
+            <View style={styles.text}>
+              <Text style={styles.label}>{t('diag.enregistrerJournal')}</Text>
+              <Text style={styles.detail}>{t('diag.enregistrerJournalAide')}</Text>
             </View>
           </Pressable>
           <Pressable onPress={() => setShowPear((v) => !v)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>

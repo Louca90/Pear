@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { Component, ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, ToastAndroid, View } from 'react-native';
+import { Directory, File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { FileText, RotateCw } from 'lucide-react-native';
 
@@ -8,12 +9,40 @@ import { exportLog, log } from '../log';
 import { createStyles, radius, spacing } from '../theme';
 import { Button } from './ui';
 
+// Un seul export à la fois : un deuxième appui pendant que le panneau s'ouvre échouait (« Another share
+// request is being processed »).
+let exporting = false;
+
 // Partage le journal (fichier texte) : il ne contient ni message ni clé.
 export async function shareLog() {
+  if (exporting) return;
+  exporting = true;
   try {
     await Sharing.shareAsync(exportLog(), { mimeType: 'text/plain', dialogTitle: t('erreur.journal') });
   } catch (e) {
     log.warn('export du journal', e);
+  } finally {
+    exporting = false;
+  }
+}
+
+// Enregistre le journal dans un dossier choisi (Téléchargements, Documents…), sans passer par une autre app.
+export async function saveLog() {
+  if (exporting) return;
+  exporting = true;
+  try {
+    const copy = new File(exportLog());
+    const folder = await Directory.pickDirectoryAsync();
+    folder.createFile(copy.name, 'text/plain').write(copy.textSync());
+    if (Platform.OS === 'android') ToastAndroid.show(t('diag.journalEnregistre'), ToastAndroid.SHORT);
+  } catch (e) {
+    // Fermer le sélecteur sans choisir n'est pas une erreur.
+    if (!String(e).includes('cancel')) {
+      log.warn('enregistrement du journal', e);
+      if (Platform.OS === 'android') ToastAndroid.show(t('diag.journalEchec'), ToastAndroid.SHORT);
+    }
+  } finally {
+    exporting = false;
   }
 }
 

@@ -519,6 +519,10 @@ export const fr = {
     ilYaJours: 'Il y a {n} j',
     sansRelais: 'Sans connexion directe, les messages passent chiffrés par les notifications push. Les fichiers peuvent passer chiffrés par un serveur relais (réglable dans les réglages).',
     journalAide: 'Sans contenu de message ni clé : pour comprendre un problème.',
+    enregistrerJournal: 'Enregistrer le journal',
+    enregistrerJournalAide: 'Dans le dossier de votre choix, par exemple Téléchargements.',
+    journalEnregistre: 'Journal enregistré',
+    journalEchec: 'Impossible d\'enregistrer le journal',
     poire: 'Poire (test des états)',
   },
   qr: {
