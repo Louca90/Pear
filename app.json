@@ -3,7 +3,7 @@
     "name": "Pear",
     "slug": "pear",
     "scheme": "pear",
-    "version": "1.10.0",
+    "version": "1.10.1",
     "platforms": [
       "android"
     ],
@@ -12,7 +12,7 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.louca.pear",
-      "versionCode": 15,
+      "versionCode": 16,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",

@@ -1,5 +1,38 @@
 # Journal des versions
 
+## 1.10.1 (versionCode 16)
+
+### Résumé
+
+- Plus de carte ni de demande d'autorisation qui s'impose : un petit point sur Profil suffit, et il s'efface une fois vu.
+- Glisser entre les onglets marche partout, Accueil et Profil compris.
+- Le clavier est plus réactif dans les conversations.
+- Partager vers Pear depuis la galerie : photos de profil à jour, plus de contacts supprimés, et tous les fichiers ou liens acceptés.
+- « Liker » depuis la notification, et « enregistre un vocal… » quand ton contact parle.
+
+### Détails
+
+#### Nouveautés
+
+- Autorisations : plus de carte « Pear peut s'endormir » sur l'accueil ni de demande au lancement. Il manque une autorisation : un petit point sur l'onglet Profil et sur la ligne « Autorisations », qui s'efface une fois la page vue et ne revient que si une autre autorisation manque.
+- Autorisations : sur Samsung, un rappel pour laisser Pear actif en arrière-plan, avec le bouton pour y aller.
+- Notifications : un bouton « Liker » met un ❤️ sur le message sans ouvrir Pear.
+- Conversation : « enregistre un vocal… » s'affiche pendant que ton contact enregistre.
+- Message épinglé : le toucher saute directement jusqu'à lui, même très ancien.
+- Visionneuse : on passe d'une photo à l'autre d'un album, ou de la galerie d'un contact, en glissant.
+- Partage vers Pear : tous les fichiers (PDF, audio, documents…) et les textes ou liens.
+
+#### Corrections
+
+- Onglets : le glissé entre Accueil, Appareil photo, Carte et Profil marche aussi sur les listes ; sur la carte, il se fait sur le panneau du bas. Plus d'éclair de l'onglet quitté, et pas de glissé pendant qu'on filme ou qu'on tient le déclencheur.
+- Clavier : la zone de saisie suit le clavier image par image, et le brouillon s'enregistre sans freiner la frappe.
+- Partage depuis la galerie : les contacts proposés prennent leur nouvelle photo de profil, les contacts supprimés ne sont plus proposés.
+- Contacts : une liaison acceptée de l'autre côté passe de « en attente » à active sans rescanner.
+- Connexion : plus d'erreur 403 de la boîte aux lettres après une reconnexion.
+- Carte : plus de notification « Téléchargement de la carte » bloquée à 100 % une fois fini.
+- Emojis : un emoji absent de la police du téléphone ne fait plus passer le dernier emoji hors de la bulle.
+- Conversation : le bouton « + » ferme le clavier avant d'ouvrir ses choix.
+
 ## 1.10.0 (versionCode 15)
 
 ### Résumé
