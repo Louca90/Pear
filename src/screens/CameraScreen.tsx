@@ -32,6 +32,7 @@ import { DURATION, timing } from '../motion';
 import { log } from '../log';
 import { VIDEO_BITRATE } from '../config';
 import { t } from '../i18n';
+import { lockTabSwipe } from '../components/tabSwipeLock';
 import { logCameraStep } from './cameraTiming';
 import { useCameraLive, useCameraVisible } from './cameraStandby';
 import { activeLevel, ZoomBar, zoomLevels } from './camera/ZoomBar';
@@ -576,13 +577,23 @@ export function CameraScreen({ contacts, to, onSent, onRecordingChange }: Props)
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: () => latestGesture.current.down(),
+      // Tenu, le déclencheur garde le doigt : glisser dessus verrouille la vidéo, pas changer d'onglet.
+      onPanResponderGrant: () => {
+        lockTabSwipe(true);
+        latestGesture.current.down();
+      },
       onPanResponderMove: (_event, { dx, dy, numberActiveTouches }) => latestGesture.current.move(dx, dy, numberActiveTouches),
       // Les doigts en plus, pendant qu'on tient le déclencheur : deux petits appuis retournent la caméra.
       onPanResponderStart: (_event, { numberActiveTouches }) => latestGesture.current.secondFinger(numberActiveTouches, true),
       onPanResponderEnd: (_event, { numberActiveTouches }) => latestGesture.current.secondFinger(numberActiveTouches, false),
-      onPanResponderRelease: () => latestGesture.current.up(),
-      onPanResponderTerminate: () => latestGesture.current.up(),
+      onPanResponderRelease: () => {
+        lockTabSwipe(false);
+        latestGesture.current.up();
+      },
+      onPanResponderTerminate: () => {
+        lockTabSwipe(false);
+        latestGesture.current.up();
+      },
     }),
   ).current;
 

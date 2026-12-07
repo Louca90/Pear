@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Image, PermissionsAndroid, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Camera, Map, Marker, type CameraRef } from '@maplibre/maplibre-react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withTiming, type EntryExitAnimationFunction } from 'react-native-reanimated';
 import { Download, Eye, EyeOff, Lock, MessageCircle } from 'lucide-react-native';
 
@@ -11,6 +12,7 @@ import { chat } from '../chat/manager';
 import { useMediaUri } from '../chat/media';
 import { showDialog } from '../components/dialog';
 import { useBottomBarSpace } from '../components/BottomBar';
+import { useTabSwipeGesture } from '../components/tabSwipeLock';
 import { useInsets, useNavigationBarHeight, usePressFeedback } from '../components/ui';
 import { haptics } from '../haptics';
 import { t } from '../i18n';
@@ -202,6 +204,7 @@ export function MapScreen({ contacts, focus, onBack, onOpenChat }: Props) {
   const dark = useIsDark();
   const { top } = useInsets();
   const bottom = useNavigationBarHeight() + useBottomBarSpace();
+  const panelSwipe = useTabSwipeGesture(true);
   useSyncExternalStore(chat.subscribe, chat.getVersion);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -379,6 +382,8 @@ export function MapScreen({ contacts, focus, onBack, onOpenChat }: Props) {
         </RoundButton>
       </Reanimated.View>
 
+      {/* La carte garde ses glissés (déplacer, zoomer) : on change d'onglet en glissant sur ce panneau. */}
+      <GestureDetector gesture={panelSwipe}>
       <Reanimated.View entering={cardIn} style={[styles.sheet, { bottom: bottom + 26 }]}>
         {!hasMap ? (
           <View style={styles.download}>
@@ -444,6 +449,7 @@ export function MapScreen({ contacts, focus, onBack, onOpenChat }: Props) {
           <Text style={styles.footerText}>{hidden ? t('carte.footerDiscret') : t('carte.footer', { n: sharingWith.length })}</Text>
         </View>
       </Reanimated.View>
+      </GestureDetector>
     </View>
   );
 }

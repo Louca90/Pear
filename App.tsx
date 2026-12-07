@@ -1,10 +1,10 @@
-import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Keyboard, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Reanimated, { Easing, makeMutable, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AppState, BackHandler, Keyboard, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Reanimated, { Easing, LayoutAnimationConfig, makeMutable, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { NavigationBar } from 'expo-navigation-bar';
 import { StatusBar } from 'expo-status-bar';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Linking from 'expo-linking';
 import notifee from '@notifee/react-native';
 
@@ -58,7 +58,7 @@ import { checkForUpdate, isBlocking, useUpdateState } from './src/update/updates
 import { UpdateScreen } from './src/update/UpdateScreen';
 import { log } from './src/log';
 import { interceptBack } from './src/navigation/backInterceptors';
-import { isTabSwipeLocked } from './src/components/tabSwipeLock';
+import { setTabSwipeHandlers, useTabSwipeGesture } from './src/components/tabSwipeLock';
 import { markCameraRequested } from './src/screens/cameraTiming';
 import { isCameraLive, setCameraShown, wakeCamera } from './src/screens/cameraStandby';
 import { ShareReceiver } from './src/components/ShareReceiver';
@@ -99,8 +99,6 @@ const UNDER_SHIFT = 24;
 // Glissement entre onglets : la page et l'onglet voisin suivent le doigt ; au-delà du seuil (ou d'un
 // geste rapide), le voisin finit de prendre la place.
 const TAB_SWIPE_RATIO = 0.3;
-// Les bords restent au retour par geste d'Android.
-const TAB_EDGE = 28;
 // Dans l'ordre de la barre du bas : le glissement horizontal passe de l'un à l'autre.
 const TAB_ROUTES: string[] = ['home', 'camera', 'map', 'profile'];
 // L'écran parent reste monté sous la page (prêt pour le retour) ; pas la caméra, qui allumerait le capteur.
@@ -120,7 +118,7 @@ type LayerKind = 'top' | 'parent' | 'hidden';
 // passe du dessus au-dessous (ou l'inverse) n'est jamais remontée.
 // top : arrive de la droite en fondu ; au retour, repart vers la droite en s'effaçant.
 // parent : se décale un peu à gauche quand la page arrive, revient quand elle repart.
-function PageLayer({ kind, top, tabDrag, handlers, children }: { kind: LayerKind; top: PageMotion; tabDrag: SharedValue<number>; handlers?: object; children: ReactNode }) {
+function PageLayer({ kind, top, tabDrag, children }: { kind: LayerKind; top: PageMotion; tabDrag: SharedValue<number>; children: ReactNode }) {
   const style = useAnimatedStyle(() => {
     if (kind === 'hidden') return { opacity: 0, transform: [{ translateX: 0 }] };
     const enter = top.enter.get();
@@ -129,7 +127,7 @@ function PageLayer({ kind, top, tabDrag, handlers, children }: { kind: LayerKind
     return { opacity: enter * (1 - g), transform: [{ translateX: PAGE_SHIFT * (1 - enter) + PAGE_SHIFT * g + tabDrag.get() }] };
   });
   return (
-    <Reanimated.View pointerEvents={kind === 'top' ? 'auto' : 'none'} {...handlers} style={[StyleSheet.absoluteFill, style]}>
+    <Reanimated.View pointerEvents={kind === 'top' ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, style]}>
       {children}
     </Reanimated.View>
   );
@@ -418,12 +416,6 @@ function App() {
     return name ? { name, side } : null;
   };
 
-  const isTabSwipe = ({ dx, dy, x0 }: { dx: number; dy: number; x0: number }) =>
-    TAB_ROUTES.includes(latestRouteName.current) &&
-    // La carte garde tous les glissés (déplacer, zoomer) : on change d'onglet par la barre du bas.
-    latestRouteName.current !== 'map' &&
-    !isTabSwipeLocked() && x0 > TAB_EDGE && x0 < screenWidth - TAB_EDGE && Math.abs(dx) > 24 && Math.abs(dx) > Math.abs(dy) * 2;
-
   const settleTab = (toValue: number, then: () => void) =>
     tabDrag.set(
       withTiming(toValue, screenTiming(), (finished) => {
@@ -431,33 +423,61 @@ function App() {
       }),
     );
 
-  const tabSwipe = useRef(
-    PanResponder.create({
-      // Sur la caméra, capturé avant l'image (le glissé vertical y change de caméra) ; ailleurs, les zones
-      // qui défilent horizontalement (catégories) gardent la main. Les bords restent au retour d'Android.
-      onMoveShouldSetPanResponderCapture: (event, gesture) => latestRouteName.current === 'camera' && isTabSwipe(gesture),
-      onMoveShouldSetPanResponder: (event, gesture) => isTabSwipe(gesture),
-      onPanResponderMove: (event, { dx }) => {
+  // Glisser entre les onglets (voir tabSwipeLock) : la page et l'onglet voisin suivent le doigt ; au-delà du
+  // seuil (ou d'un geste rapide), le voisin finit de prendre la place. Pas d'onglet de ce côté : la page
+  // résiste un peu. Jamais pendant qu'on filme (le déclencheur se glisse pour verrouiller la vidéo).
+  const filmingRef = useRef(false);
+  filmingRef.current = filming;
+  useEffect(() => {
+    setTabSwipeHandlers({
+      allowed: () => TAB_ROUTES.includes(latestRouteName.current) && !filmingRef.current,
+      move: (dx) => {
         const next = neighborOf(dx);
-        // Pas d'onglet de ce côté : la page résiste un peu.
         tabDrag.set(next ? dx : dx * 0.2);
         setNeighbor((current) => (current?.name === next?.name ? current : next));
         // Glissé vers l'appareil photo : la caméra s'allume pendant le geste.
         if (next?.name === 'camera') wakeCamera();
       },
-      onPanResponderRelease: (event, { dx, vx }) => {
+      release: (dx, vx) => {
         const next = neighborOf(dx);
         if (next && (Math.abs(dx) > screenWidth * TAB_SWIPE_RATIO || Math.abs(vx) > 0.5)) {
+          // Le voisin est en place. L'onglet change, mais le décalage ne revient à zéro qu'une fois la
+          // nouvelle page dessinée (voir plus bas) : remis tout de suite, il ramenait l'ancienne page au
+          // centre le temps que la nouvelle se dessine (un éclair de l'onglet quitté).
           settleTab(-next.side * screenWidth, () => {
+            swipeArrival.current = next.name;
             setRoute({ name: next.name } as Route);
-            tabDrag.set(0);
-            setNeighbor(null);
           });
         } else settleTab(0, () => setNeighbor(null));
       },
-      onPanResponderTerminate: () => settleTab(0, () => setNeighbor(null)),
-    }),
-  ).current;
+      cancel: () => settleTab(0, () => setNeighbor(null)),
+    });
+  });
+  // Arrivée par glissé : la nouvelle page est montée hors de l'écran (décalée comme l'ancienne), sous le
+  // voisin qui occupe l'écran. Deux images plus tard (elle est dessinée), le décalage revient à zéro : dans
+  // la même image, la page prend la place et le voisin sort. Puis le voisin est retiré.
+  const swipeArrival = useRef<string | null>(null);
+  // L'onglet touché dans la barre du bas : seule arrivée qui joue les animations d'entrée de la page.
+  const barArrival = useRef<string | null>(null);
+  // La page touchée vient d'être montée (avec ses animations) : un retour plus tard ne les rejoue pas.
+  useLayoutEffect(() => {
+    barArrival.current = null;
+  }, [route.name]);
+  useLayoutEffect(() => {
+    if (swipeArrival.current !== route.name) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        tabDrag.set(0);
+        frame = requestAnimationFrame(() => {
+          swipeArrival.current = null;
+          setNeighbor(null);
+        });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [route.name, tabDrag]);
+  // Sur toutes les pages d'onglet sauf la carte, qui garde ses glissés : elle a le geste sur son panneau du bas.
+  const pageSwipe = useTabSwipeGesture(TAB_ROUTES.includes(route.name) && route.name !== 'map', { edges: true });
 
   // Retour animé vers le parent : la page repart vers la droite en s'effaçant, le parent (déjà monté)
   // reprend sa place.
@@ -846,6 +866,8 @@ function App() {
           déjà monté dessous, se rapproche. À l'arrivée d'un écran, il entre en fondu sur l'ancien. */}
       {/* L'appareil photo gardé au chaud passe en premier, caché, avec la même clé que l'onglet : en y
           revenant, React garde l'écran et sa caméra déjà prête. */}
+      <GestureDetector gesture={pageSwipe}>
+      <View collapsable={false} style={StyleSheet.absoluteFill}>
       {[...(warmCamera ? [CAMERA_ROUTE] : []), ...layers].map((layer, position) => {
         const key = routeKey(layer);
         if (warmCamera && position === 0) {
@@ -861,24 +883,37 @@ function App() {
           const isParent = index === layers.length - 2;
           return (
             <PageLayer key={key} kind={isParent ? 'parent' : 'hidden'} top={top} tabDrag={tabDrag}>
-              {/* Même enveloppe que la page du dessus : en devenant la page du dessus, elle n'est pas remontée. */}
-              <View style={StyleSheet.absoluteFill}>{renderPage(layer, false)}</View>
+              {/* Même enveloppe que la page du dessus : en devenant la page du dessus, elle n'est pas remontée
+                  (ni ne rejoue ses animations d'entrée au retour d'une conversation ou des réglages). */}
+              <LayoutAnimationConfig skipEntering>
+                <View style={StyleSheet.absoluteFill}>{renderPage(layer, false)}</View>
+              </LayoutAnimationConfig>
               {!TAB_ROUTES.includes(route.name) && TAB_ROUTES.includes(layer.name) && <BottomBar active={layer.name as Tab} onChange={() => {}} />}
             </PageLayer>
           );
         }
         return (
-          <PageLayer key={key} kind="top" top={top} tabDrag={tabDrag} handlers={tabSwipe.panHandlers}>
-            <View style={[StyleSheet.absoluteFill, leavingKey === key && styles.hidden]}>{renderPage(layer, true)}</View>
+          <PageLayer key={key} kind="top" top={top} tabDrag={tabDrag}>
+            {/* Les animations d'entrée ne jouent qu'en touchant un onglet de la barre du bas : pas au glissé,
+                ni au retour d'une page, ni au lancement. */}
+            <LayoutAnimationConfig skipEntering={barArrival.current !== layer.name}>
+              <View style={[StyleSheet.absoluteFill, leavingKey === key && styles.hidden]}>{renderPage(layer, true)}</View>
+            </LayoutAnimationConfig>
           </PageLayer>
         );
       })}
       {neighbor && (
         <NeighborLayer tabDrag={tabDrag} offset={neighbor.side * screenWidth}>
           {/* La caméra n'est pas allumée pour un simple glissement : un fond noir la représente. */}
-          {neighbor.name === 'camera' || neighbor.name === 'map' ? <View style={styles.cameraPlaceholder} /> : render({ name: neighbor.name } as Route, true)}
+          {neighbor.name === 'camera' || neighbor.name === 'map' ? (
+            <View style={styles.cameraPlaceholder} />
+          ) : (
+            <LayoutAnimationConfig skipEntering>{render({ name: neighbor.name } as Route, true)}</LayoutAnimationConfig>
+          )}
         </NeighborLayer>
       )}
+      </View>
+      </GestureDetector>
       {identity && !error && (
         <PairSheet
           visible={pairOpen}
@@ -891,7 +926,13 @@ function App() {
         />
       )}
       {identity && !error && !filming && TAB_ROUTES.includes(route.name) && (
-        <BottomBar active={route.name as Tab} onChange={(tab) => setRoute(tab === 'map' ? { name: 'map', focus: null } : ({ name: tab } as Route))} />
+        <BottomBar
+          active={route.name as Tab}
+          onChange={(tab) => {
+            barArrival.current = tab;
+            setRoute(tab === 'map' ? { name: 'map', focus: null } : ({ name: tab } as Route));
+          }}
+        />
       )}
       {updatedInfo && identity && route.name === 'home' && (
         // Des pages « Quoi de neuf » pour cette version : elles remplacent la popup courte.

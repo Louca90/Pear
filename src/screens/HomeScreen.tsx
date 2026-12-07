@@ -40,6 +40,7 @@ import { ConversationActions, Rect } from './home/ConversationActions';
 import { SwipeRow } from './home/SwipeRow';
 import { usePullRefresh } from './home/usePullRefresh';
 import { PullPear, PullView } from '../components/pull';
+import { lockTabSwipe } from '../components/tabSwipeLock';
 import { matchesSearch, previewFor, relativeTime, ringDelay } from './home/listFormat';
 import { popIn, popOut, reflow, timing } from '../motion';
 
@@ -340,6 +341,10 @@ export function HomeScreen({ contacts, onAdd, onOpen, onRequests, onQr }: Props)
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chips}
+          // Les catégories défilent sous le doigt : le glissé entre onglets ne part pas d'ici.
+          onTouchStart={() => lockTabSwipe(true)}
+          onTouchEnd={() => lockTabSwipe(false)}
+          onTouchCancel={() => lockTabSwipe(false)}
           onLayout={({ nativeEvent: { layout } }) => {
             chipRowWidth.current = layout.width;
           }}
